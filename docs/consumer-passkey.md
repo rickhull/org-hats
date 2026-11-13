@@ -117,8 +117,9 @@ The two mixed-actor directions are not symmetric today:
 coordinator**, bound to the `operationId`, `rpId`, and `expectedOrigin` in
 the call. The operation is what the host knows before a session exists; the
 organization is resolved only after the browser returns. Pass no
-`allowCredentials` list: the credential is discoverable, so the
-authenticator finds the user handle itself and the flow needs no username.
+`allowCredentials` list — or an empty array; WebAuthn treats both as a
+request for a discoverable credential — so the authenticator finds the user
+handle itself and the flow needs no username.
 
 ```js
 const options = await runtime.webauthnAssertionOptions({
@@ -177,6 +178,52 @@ Where the parse and serialization methods are unavailable (they are Baseline
 2025), the manual encodings in the samples above remain the fallback. Load a
 pinned `webauthn-polyfills` from your own origin rather than an unpinned CDN.
 The invariants are in [`../specs/passkeys.md`](../specs/passkeys.md) (W9).
+
+## Modern Web Guidance alignment
+
+This surface follows Modern Web Guidance for the browser wire and server
+verification. The runtime owns the proof; the host owns these remaining
+duties and the three deliberate differences.
+
+### Host duties
+
+- **Gate the offer.** Call `PublicKeyCredential.getClientCapabilities()` on
+  page load and offer passkeys only when `passkeyPlatformAuthenticator` and,
+  for autofill, `conditionalGet` are available. Hide the button and fall back
+  to the federated flow otherwise.
+- **Conditional UI.** For autofill sign-in, use
+  `parseRequestOptionsFromJSON` and then `navigator.credentials.get` with
+  `mediation: "conditional"` and an `AbortController` signal. Abort the
+  pending call before an explicit button prompt so the two cannot collide.
+  The challenge is single-use either way.
+- **Map browser exceptions separately.** `InvalidStateError` means a passkey
+  already exists, `NotAllowedError` a cancelled or timed-out prompt,
+  `AbortError` a programmatic abort, and `SecurityError` an origin or RP-id
+  mismatch. These are client outcomes; a ceremony that never arrived is not a
+  runtime failure kind.
+- **Signal the password manager.** On a failed registration verification,
+  call `PublicKeyCredential.signalUnknownCredential({ rpId, credentialId })`
+  with the server-provided `rp.id` and the base64url credential id, gated on
+  the method's presence. A management surface that renames or deletes
+  credentials would use `signalAllAcceptedCredentials` and
+  `signalCurrentUserDetails`; neither is built.
+
+### Where we differ
+
+- **Uniform refusal, not 404.** The authentication guidance asks for an
+  explicit 404 on an unknown credential so the client can signal it. This
+  runtime answers `unauthenticated` for every well-formed refusal, so a login
+  caller cannot enumerate credentials. Registration can still signal, because
+  the host knows the credential the browser just created; login cannot
+  distinguish "unknown credential", by design.
+- **No vetted WebAuthn library.** The guidance says server-side WebAuthn must
+  use one. The runtime verifies a closed, bounded subset instead; the
+  rationale and the unchanged interop trigger are W7 in
+  [`../specs/passkeys.md`](../specs/passkeys.md).
+- **No AAGUID or transport record.** The credential row holds the public key,
+  counter, and backup flags — what verification and the recovery reset need.
+  AAGUID is a UX hint only, and provider-named management is not built;
+  adding it is additive when a consumer needs it.
 
 ## Failure is uniform
 
