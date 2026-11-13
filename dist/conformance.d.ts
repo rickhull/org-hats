@@ -9,6 +9,7 @@ export interface ConformanceResult {
     readonly ok: boolean;
     readonly error?: string;
 }
-/** Run every case in a fresh world, so one case's mutations cannot mask
- * another's. The default world is the in-memory authority. */
+/** Run every case; runtime cases get a fresh world, so one case's mutations
+ * cannot mask another's, while model cases build no world at all. The
+ * default world is the in-memory authority. */
 export declare const runConformance: (makeWorld?: ConformanceWorldFactory) => Promise<readonly ConformanceResult[]>;

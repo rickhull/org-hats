@@ -3,7 +3,9 @@
   "compilerOptions": {
     "noEmit": true,
     "rootDir": ".",
-    "types": ["node"]
+    "types": ["node"],
+    "incremental": true,
+    "tsBuildInfoFile": "node_modules/.org-hats-tests.tsbuildinfo"
   },
   "include": ["src/**/*.ts", "tests/**/*.ts", "examples/**/*.ts", "bench/**/*.ts"],
   "exclude": ["tests/consumer-surface.ts"]

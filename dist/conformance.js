@@ -20,13 +20,19 @@ import { CONFORMANCE_CASES } from "./conformance/cases.js";
 import { createInMemoryConformanceWorld, } from "./conformance/world.js";
 export { CONFORMANCE_FIXTURES, CONFORMANCE_INVITEE, CONFORMANCE_PRINCIPALS, CONFORMANCE_WORLD, createInMemoryConformanceWorld, } from "./conformance/world.js";
 export { CONFORMANCE_CASES } from "./conformance/cases.js";
-/** Run every case in a fresh world, so one case's mutations cannot mask
- * another's. The default world is the in-memory authority. */
+/** Run every case; runtime cases get a fresh world, so one case's mutations
+ * cannot mask another's, while model cases build no world at all. The
+ * default world is the in-memory authority. */
 export const runConformance = async (makeWorld = createInMemoryConformanceWorld) => {
     const results = [];
     for (const conformanceCase of CONFORMANCE_CASES) {
         try {
-            await conformanceCase.run(await makeWorld());
+            if (conformanceCase.needsWorld === false) {
+                await conformanceCase.run();
+            }
+            else {
+                await conformanceCase.run(await makeWorld());
+            }
             results.push({ id: conformanceCase.id, title: conformanceCase.title, ok: true });
         }
         catch (error) {

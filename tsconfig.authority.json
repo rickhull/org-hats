@@ -5,6 +5,8 @@
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
     "types": [],
+    "incremental": true,
+    "tsBuildInfoFile": "node_modules/.org-hats-fence.tsbuildinfo",
     "strict": true,
     "erasableSyntaxOnly": true,
     "noUncheckedIndexedAccess": true,

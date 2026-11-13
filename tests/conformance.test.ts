@@ -5,7 +5,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { CONFORMANCE_CASES, runConformance } from "../src/conformance.ts";
+import { CONFORMANCE_CASES, createInMemoryConformanceWorld, runConformance } from "../src/conformance.ts";
 
 // The published inventory: adding, removing, or renaming a case is a spec
 // change, so the list is pinned here as well as in the runner.
@@ -71,4 +71,16 @@ test("every conformance case passes against the in-memory authority", async () =
     [],
   );
   assert.equal(results.length, CONFORMANCE_CASES.length);
+});
+
+test("model cases build no world; every runtime case gets a fresh one", async () => {
+  let built = 0;
+  const results = await runConformance(() => {
+    built += 1;
+    return createInMemoryConformanceWorld();
+  });
+  assert.deepEqual(results.map((result) => result.ok), CONFORMANCE_CASES.map(() => true));
+  const runtimeCases = CONFORMANCE_CASES.filter((conformanceCase) => conformanceCase.needsWorld !== false);
+  assert.equal(built, runtimeCases.length, "one fresh world per runtime case");
+  assert.equal(CONFORMANCE_CASES.length - runtimeCases.length, 12, "the twelve model cases build none");
 });
