@@ -1,0 +1,23 @@
+#!/usr/bin/env sh
+# Pre-commit tripwire: a commit that stages src/ must also stage dist/.
+# Fail before the commit exists, so the author runs `pnpm build`, stages the
+# rebuilt output, and commits again. The hook never builds or stages: the
+# index stays the author's review surface.
+#
+# This is a presence check, not a freshness check. The pre-push hook and CI
+# own whether the staged dist/ actually matches src/; this catches the common
+# mistake of forgetting the rebuild entirely.
+#
+# Install once per clone:
+#   git config core.hooksPath .githooks
+set -eu
+cd "$(dirname "$0")/.." || exit 1
+
+staged=$(git diff --cached --name-only)
+
+printf '%s\n' "$staged" | rg -q '^src/' || exit 0
+printf '%s\n' "$staged" | rg -q '^dist/' && exit 0
+
+printf 'pre-commit: src/ is staged without dist/\n' >&2
+printf 'pre-commit: run `pnpm build`, stage dist/, and commit again\n' >&2
+exit 1

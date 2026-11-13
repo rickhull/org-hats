@@ -224,7 +224,9 @@ run ends with a short self-evaluation of whether the skill earned its keep.
   check applies.
 - After changing anything under `src/`, run `pnpm build` so the tracked
   `dist/` matches, and hand both back — `dist/` is part of the change, not
-  a local artifact.
+  a local artifact.  A pre-commit tripwire refuses a commit that stages
+  `src/` without `dist/`; it is a presence check, not a freshness check, so
+  `bin/check-dist` in pre-push and CI remains the authority.
 - The portable packages' suites must run without workerd or a Cloudflare
   account; runtime-specific tests belong to the future Cloudflare package.
 - A new test written for an **existing** guard is not evidence until the guard
