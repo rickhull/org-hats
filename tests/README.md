@@ -72,7 +72,7 @@ evidence gap. A witness is:
 - a test title carrying the id in brackets, `test("[A7] …")` or
   `it("[A13] …")`;
 - an executed expected-failure assertion registered as
-  `expectedFailure("[P10] …", arrange)`, where setup returns the assertion;
+  `expectedFailure("[<id>] …", arrange)`, where setup returns the assertion;
 - a conformance case, static gate, or review claim in
   `tests/spec-witnesses.ts`; or
 - the same tag in a `packages/cloudflare/test/*.test.ts` title.
@@ -119,7 +119,7 @@ Record `outcome: "expected-failure"` in the executed proof to report stage 1;
 the record must match the helper mode and a required scope. Skips/TODOs do
 not establish a gap. An ordinary witness cannot be silently weakened into
 an expected failure. See [Spec conformance](../docs/spec_conformance.md) for
-the complete lifecycle and P10's measured orphan-site validation gap.
+the complete lifecycle and P10's orphan-site regression and promotion.
 
 `spec-gaps.test.ts` runs the real witness gate over temporary spec fixtures:
 an explicit gap passes and reports unmet conformance, while an unexplained

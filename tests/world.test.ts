@@ -6,7 +6,6 @@ import assert from "node:assert/strict";
 
 import { defineWorld, type WorldDefinition } from "../src/authority/world.ts";
 import { TWINS } from "../src/authority/twins.ts";
-import { expectedFailure } from "./expected-failure.ts";
 
 const ownWorld = (): WorldDefinition => ({
   name: "own",
@@ -156,9 +155,9 @@ test("every synthetic twin is a valid world under the public boundary", () => {
   }
 });
 
-expectedFailure("[P10] defineWorld refuses an unreferenced site whose operation is unknown", () => {
+test("[P10] defineWorld refuses an unreferenced site whose operation is unknown", () => {
   const definition = ownWorld();
-  return () => assert.throws(
+  assert.throws(
     () => defineWorld({
       ...definition,
       snapshot: {

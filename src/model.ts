@@ -478,12 +478,14 @@ export const invariantProblems = (snapshot: Snapshot, bundle: PolicyBundle): rea
       problems.push(`actor ${actor.actorId} names the unknown organization ${actor.organizationId}`);
     }
   }
+  for (const site of snapshot.sites) {
+    if (!operations.has(site.operationId)) {
+      problems.push(`site ${site.siteId} names the unknown operation ${site.operationId}`);
+    }
+  }
   for (const team of snapshot.teams) {
     const site = sites.get(team.siteId);
     if (site === undefined) problems.push(`team ${team.teamId} names the unknown site ${team.siteId}`);
-    else if (!operations.has(site.operationId)) {
-      problems.push(`site ${site.siteId} names the unknown operation ${site.operationId}`);
-    }
     if (!orgs.has(team.organizationId)) {
       problems.push(`team ${team.teamId} names the unknown organization ${team.organizationId}`);
     }

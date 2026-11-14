@@ -60,9 +60,13 @@ export const SPEC_JUDGMENTS: readonly SpecJudgment[] = [
   demand("P9", ["portable", "runtime"], "Parsing obligations include portable wire input and runtime storage, policy, provider, and HTTP boundaries."),
   demand("P10", ["portable"], "The public defineWorld boundary is portable and must validate both host input and the synthetic worlds.", [{
     witness: "test:tests/world.test.ts:[P10] defineWorld refuses an unreferenced site whose operation is unknown",
-    command: "node --test tests/world.test.ts",
-    outcome: "expected-failure",
-    why: "The named refusal assertion fails because defineWorld accepts an unreferenced site naming an operation outside the fixture.",
+    command: "node --test tests/world.test.ts tests/model.test.ts tests/policy.test.ts",
+    why: "The portable world, model, and policy suites cover fixture validation, named refusals, the one-operation rule, and healthy twins; the orphan-site case now receives the same named refusal.",
+    red: {
+      change: "Run the orphan-site refusal as an ordinary test before validating every site's operation independently of team traversal.",
+      failure: "The ordinary world test fails with Missing expected exception before the fix; all 33 focused world/model/policy tests pass after it.",
+      reference: "docs/spec_conformance.md",
+    },
   }]),
 
   demand("W1", ["runtime"], "The runtime's returned option fields and the host-wire conversions are observable without performing a ceremony."),

@@ -84,19 +84,13 @@ can warrant renewed red proof even if the test keeps its name.
 Use `expectedFailure` from `tests/expected-failure.ts` for a demonstrated
 gap in an adopted requirement. It registers an ordinary Node test with an
 `(expected failure)` display label. The setup callback returns the assertion
-to execute:
+to execute. In this pattern, the suite supplies its boundary exercise and
+the outcome required by the adopted spec:
 
 ```ts
-expectedFailure("[P10] the validating boundary refuses an orphan site", () => {
-  const definition = ownWorld(); // the suite's trusted fixture builder
-  const orphan = {
-    siteId: "site-orphan", operationId: "op-missing",
-    longName: "Orphan Yard", aliases: [],
-  };
-  return () => assert.throws(() => defineWorld({
-    ...definition,
-    snapshot: { ...definition.snapshot, sites: [...definition.snapshot.sites, orphan] },
-  }), /site site-orphan names the unknown operation op-missing/);
+expectedFailure("[<id>] the adopted behavior holds", async () => {
+  const actual = await exerciseBoundary();
+  return () => assert.deepEqual(actual, requiredOutcome);
 });
 ```
 
@@ -239,8 +233,9 @@ hashes after each proof.
 All 44 adopted clauses have required-scope judgments. Six include review or
 operator obligations: E3, E5, P3, P4, P5, and P6. Historical test tags retain
 their witnesses without receiving inferred passing or red proof. The initial
-fully proved clause is P8. P10 has a demonstrated stage-1 gap; the remaining
-36 automated clauses are unverified, not declared broken. This is a
+fully proved clause is P8; P10 is also at stage 3 after its orphan-site
+validation gap was closed. The remaining 36 automated clauses are unverified,
+not declared broken. This is a
 conservative statement about recorded evidence, not a claim that the
 existing passing suites stopped working.
 
@@ -252,23 +247,25 @@ not assignable to type 'string'.” Both probes were removed; the same gate
 passes with the original test and example tree restored. No application
 source or distribution artifact is changed by that proof.
 
-## P10 orphan-site validation gap
+## P10 site-operation validation
 
-`defineWorld` accepts a fixture containing an extra site whose operation ID
-does not exist when no team references that site. The current validator
-reaches the site/operation check through team traversal; the existing
-cross-reference test covers a referenced site, leaving this case unobserved.
-P10 already requires refusal of an incoherent world. Its statement remains
-unchanged; the failed assertion records current conformance separately.
+`invariantProblems` checks every site's operation directly, independently of
+team traversal. `defineWorld` therefore refuses an orphan site naming an
+unknown operation with the same named refusal as a referenced site. P10's
+adopted requirement remains unchanged.
 
-`node --test tests/world.test.ts` first ran the new assertion as an ordinary
-test and failed with **Missing expected exception**. The same assertion now
-runs through `expectedFailure` and is green because that refusal remains
-unmet. In an isolated source copy, adding a check over every site makes the
-real witness fail with **unexpectedly passed**. No application source is
-changed by this evidence work.
+The orphan-site assertion was promoted from `expectedFailure` to an ordinary
+test before the repair. `node --test tests/world.test.ts` failed with
+**Missing expected exception**, proving the defect before the change. Moving
+the operation-reference check from team traversal to a loop over all sites
+makes that assertion pass and preserves the existing refusal messages.
 
-The follow-up in `plans/now.md` closes this validation gap and promotes the
-witness. It concerns host-authored fixture validation; existing healthy
-fixtures continue to pass their checks. The green suite records the known
-gap, rather than claiming the validator already refuses it.
+`node --test tests/world.test.ts tests/model.test.ts tests/policy.test.ts`
+passes all 33 focused tests, covering fixture validation, the one-operation
+rule, policy/model refusals, and healthy twins. The passing and red-proof
+record promotes P10 from stage 1 to stage 3. The expected-failure mechanism
+remains available for future demonstrated gaps; none is currently recorded.
+
+`pnpm build` regenerates the tracked distribution. `pnpm check` passes all
+301 portable tests and examples, and `pnpm check:cloudflare` passes the
+reference runtime's typecheck and all 186 tests.
