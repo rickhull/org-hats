@@ -274,13 +274,15 @@ keep no per-repository copies.
   takes the same order when one test can state it.
 - Commentary states the invariant that must hold, present tense; history
   stays in commit messages.
-- `plans/` is forward work: each plan names the work or decision, its
-  done-when, and the evidence that closes it.  Retire a plan by implementing
-  it; remove it when it lands.  Durable facts belong in `docs/` or `specs/`,
-  not in a plan.  When you do not know what to do next, read `plans/` and
-  take a plan with a clear next action; if none has one, ask Rick for the
-  decision.  Do not park deferred items in a miscellaneous file, and do not
-  keep a plan alive to justify work.
+- `plans/` holds forward work. Topic files own detail, done-when conditions,
+  and closing evidence; index them in `plans/README.md`. Keep small actionable
+  items in `plans/now.md` and deferred items, small or large, in
+  `plans/later.md` with revisit conditions. Remove accepted now items; move
+  blocked ones to later. Retire topics by implementing their work or
+  explicitly discarding it with a reason, then remove them. Durable facts
+  belong in `docs/` or `specs/`. When you do not know what to do next, read
+  `plans/now.md`; if no item is actionable, ask Rick for the decision rather
+  than starting deferred work.
 
 ## Where agent configuration lives
 
