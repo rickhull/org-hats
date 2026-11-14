@@ -15,6 +15,8 @@ const SCOPES = new Set(["portable", "runtime", "static", "browser", "review", "o
 export interface SpecProof {
   readonly witness: string;
   readonly command: string;
+  /** Omitted for passing proof; an expected failure demonstrates an unmet clause. */
+  readonly outcome?: "expected-failure";
   /** Why the recorded run covers the clause's full obligation at this scope. */
   readonly why: string;
   readonly red?: {
@@ -35,11 +37,12 @@ export interface EvidenceWitness {
   readonly key: string;
   readonly scope: EvidenceScope;
   readonly runnable: boolean;
+  readonly expectedFailure?: true;
 }
 
 export interface SpecAssessment {
   readonly id: SpecId;
-  readonly state: 0 | 2 | 3 | "unverified" | "unjudged" | "outside";
+  readonly state: 0 | 1 | 2 | 3 | "unverified" | "unjudged" | "outside";
   readonly requires: readonly EvidenceScope[];
   readonly witnesses: readonly EvidenceWitness[];
   readonly proofs: readonly SpecProof[];
@@ -57,7 +60,9 @@ const classify = (
   if (judgment.requires.some((scope) => scope === "review" || scope === "operator")) {
     return { state: "outside", reason: judgment.why };
   }
-  const passing = judgment.proofs.flatMap((proof) => {
+  const unmet = judgment.proofs.find((proof) => proof.outcome === "expected-failure");
+  if (unmet !== undefined) return { state: 1, reason: `recorded expected failure: ${unmet.why}` };
+  const passing = judgment.proofs.filter((proof) => proof.outcome !== "expected-failure").flatMap((proof) => {
     const witness = witnesses.find((entry) => entry.key === proof.witness && entry.runnable);
     return witness === undefined ? [] : [{ scope: witness.scope, red: proof.red !== undefined }];
   });
@@ -83,10 +88,13 @@ export const specConformance = (): readonly SpecAssessment[] => {
     list.push(witness);
     byId.set(id, list);
   };
-  for (const { file, title, tags } of taggedTitles()) {
+  for (const { file, title, tags, expectedFailure } of taggedTitles()) {
     const tier = tierOf(file);
     const scope = tier.startsWith("I") ? "runtime" : tier === "X" ? "static" : "portable";
-    for (const id of tags) add(id, { key: `test:${file}:${title}`, scope, runnable: true });
+    if (expectedFailure && file.startsWith("packages/cloudflare/")) problems.push(`${file}: expectedFailure requires the portable Node runner`);
+    for (const id of tags) add(id, { key: `test:${file}:${title}`, scope, runnable: true,
+      ...(expectedFailure ? { expectedFailure } : {}),
+    });
   }
   for (const block of blocks) {
     const portable = block.traits.includes("portable");
@@ -117,11 +125,20 @@ export const specConformance = (): readonly SpecAssessment[] => {
     }
     const seen = new Set<string>();
     for (const proof of judgment.proofs) {
+      if (proof.outcome !== undefined && proof.outcome !== "expected-failure") problems.push(`${judgment.id}: invalid proof outcome`);
       if (seen.has(proof.witness)) problems.push(`${judgment.id}: duplicate proof`);
       seen.add(proof.witness);
       const witness = byId.get(judgment.id)?.find((entry) => entry.key === proof.witness);
       if (witness === undefined) problems.push(`${judgment.id}: proof names no witness: ${proof.witness}`);
       else if (!witness.runnable) problems.push(`${judgment.id}: proof witness is not executable`);
+      else {
+        if ((proof.outcome === "expected-failure") !== (witness.expectedFailure === true)) {
+          problems.push(`${judgment.id}: proof outcome does not match the witness's expected-failure mode`);
+        }
+        if (proof.outcome === "expected-failure" && !judgment.requires.includes(witness.scope)) {
+          problems.push(`${judgment.id}: expected failure is outside the required evidence scopes`);
+        }
+      }
       if (proof.command.trim().length === 0 || proof.why.trim().length === 0) {
         problems.push(`${judgment.id}: proof needs a command and scope justification`);
       }

@@ -33,6 +33,11 @@ The split, one line each:
   reason; it is not a witness and cannot be cited as proof of conformance.
   Remove the stage-0 record when a witness arrives. The requirement stays
   unchanged as its evidence improves.
+- A demonstrated unmet requirement may carry an executable expected-failure
+  witness. Its assertion runs, setup/runtime errors still fail, and an
+  unexpected pass forces promotion. The executed outcome is recorded
+  separately at stage 1; a green suite does not turn it into a satisfied
+  contract. The conformance protocol describes the runner and evidence record.
 - `tests/specs.test.ts` parses headings, tagged tests, and executable `spec=`
   blocks. An unexplained missing witness still fails the portable ring;
   an explicit gap passes and always reports **UNMET**, stage 0. A green gate

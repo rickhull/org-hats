@@ -20,5 +20,4 @@ inventory. History stays in Git.
 
 | Topic | What it owns | Disposition |
 | --- | --- | --- |
-| [`spec_ratchet.md`](spec_ratchet.md) | Timeless adopted contracts independent of current conformance; explicit gaps and an evidence regression gate | Active; regression comparison implemented; executable expected failures queued in now |
 | [`snapshot_cache.md`](snapshot_cache.md) | Trigger-backed, model-scoped operation snapshot cache; design and performance evidence | Deferred until consumer scale or measured latency warrants it; queued in later |

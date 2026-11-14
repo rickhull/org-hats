@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 
 import { defineWorld, type WorldDefinition } from "../src/authority/world.ts";
 import { TWINS } from "../src/authority/twins.ts";
+import { expectedFailure } from "./expected-failure.ts";
 
 const ownWorld = (): WorldDefinition => ({
   name: "own",
@@ -153,4 +154,20 @@ test("every synthetic twin is a valid world under the public boundary", () => {
     const world = defineWorld({ name: twin.name, policy: twin.policy, snapshot: twin.snapshot });
     assert.equal(world.snapshot.operations.length, 1, twin.name);
   }
+});
+
+expectedFailure("[P10] defineWorld refuses an unreferenced site whose operation is unknown", () => {
+  const definition = ownWorld();
+  return () => assert.throws(
+    () => defineWorld({
+      ...definition,
+      snapshot: {
+        ...definition.snapshot,
+        sites: [...definition.snapshot.sites, {
+          siteId: "site-orphan", operationId: "op-missing", longName: "Orphan Yard", aliases: [],
+        }],
+      },
+    }),
+    /site site-orphan names the unknown operation op-missing/,
+  );
 });

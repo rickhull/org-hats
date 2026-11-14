@@ -32,7 +32,7 @@ const ROOT = fileURLToPath(new URL("..", import.meta.url));
 
 interface Witness {
   readonly id: SpecId;
-  readonly kind: "test" | "block" | "conformance" | "static" | "review";
+  readonly kind: "test" | "expected-failure" | "block" | "conformance" | "static" | "review";
   readonly tier: Tier;
   readonly label: string;
   readonly executed?: boolean;
@@ -49,10 +49,10 @@ test("every spec has a witness or explicit gap and every record names a spec", a
   };
 
   // Tagged test titles are the primary witnesses.
-  for (const { file, title, tags } of taggedTitles()) {
+  for (const { file, title, tags, expectedFailure } of taggedTitles()) {
     for (const id of tags) {
       if (!specs.has(id)) problems.push(`${file}: test tag ${id} names no spec: ${title}`);
-      add({ id, kind: "test", tier: tierOf(file), label: `${file}: ${title}` });
+      add({ id, kind: expectedFailure ? "expected-failure" : "test", tier: tierOf(file), label: `${file}: ${title}` });
     }
   }
 

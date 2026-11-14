@@ -71,6 +71,8 @@ evidence gap. A witness is:
   ` ```js spec=A7 traits=portable,smoke `;
 - a test title carrying the id in brackets, `test("[A7] …")` or
   `it("[A13] …")`;
+- an executed expected-failure assertion registered as
+  `expectedFailure("[P10] …", arrange)`, where setup returns the assertion;
 - a conformance case, static gate, or review claim in
   `tests/spec-witnesses.ts`; or
 - the same tag in a `packages/cloudflare/test/*.test.ts` title.
@@ -108,6 +110,17 @@ records survive in the baseline and cannot authorize a later regression.
 Missing or malformed baselines fail the gate and writer. Advances and new
 unmet requirements remain legal.
 
+`expectedFailure` from `tests/expected-failure.ts` executes setup outside its
+failure-catching boundary and runs the returned assertion. Only that
+assertion's `AssertionError` establishes the gap; setup/runtime errors stay
+red, and an unexpected pass fails with a promotion message. The runner marks
+these tests `(expected failure)` instead of implying passing conformance.
+Record `outcome: "expected-failure"` in the executed proof to report stage 1;
+the record must match the helper mode and a required scope. Skips/TODOs do
+not establish a gap. An ordinary witness cannot be silently weakened into
+an expected failure. See [Spec conformance](../docs/spec_conformance.md) for
+the complete lifecycle and P10's measured orphan-site validation gap.
+
 `spec-gaps.test.ts` runs the real witness gate over temporary spec fixtures:
 an explicit gap passes and reports unmet conformance, while an unexplained
 absence or an invalid gap record fails. It needs no workerd or account.
@@ -115,6 +128,9 @@ absence or an invalid gap record fails. It needs no workerd or account.
 contracts, including scope mismatch, missing red proof, unexecuted blocks,
 stale provenance, review obligations, deterministic snapshots, regressions,
 advances, explicit corrections/replacements/revisions, and terminal retirement.
+`spec-expected-failure.test.ts` runs the Node helper in isolated test files,
+proving real assertion execution, unexpected-pass refusal, and rejection of
+setup assertions and runtime exceptions.
 
 Portable blocks run through `tests/spec-runtime.ts`, which exposes the public
 runtime and conformance fixtures. A block that needs a coordinator declares

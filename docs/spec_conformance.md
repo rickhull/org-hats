@@ -16,6 +16,7 @@ account, reaches into a consumer checkout, or executes proof commands.
 | `tests/spec-index.ts` and `tests/spec-witnesses.ts` | Discovered witnesses, supplementary witnesses, and explicit gaps |
 | `tests/spec-judgments.ts` | Human judgments of required evidence scopes and recorded proof |
 | `tests/spec-conformance.ts` | Evidence discovery, validation, and classification |
+| `tests/expected-failure.ts` | Node runner helper that executes a designated failing assertion and rejects unexpected success |
 | `tests/spec-transitions.ts` | Reasoned corrections, equivalent replacements, contract revisions, and retirements |
 | `tests/spec-ratchet.ts` | Baseline parser and the one comparison rule used by the report, gate, and writer |
 | `docs/spec-conformance.lock` | Generated historical snapshot and accepted transition records; never hand-edited |
@@ -52,6 +53,7 @@ and baseline so losing them cannot disappear behind the word `outside`.
 | State | What it says |
 | --- | --- |
 | **0** | An explicit stage-0 gap names what is unobserved. |
+| **1** | An executed expected-failure witness demonstrates an unmet requirement at a required scope. |
 | **unjudged** | The requirement is adopted; its required evidence has not been assessed yet. |
 | **unverified** | No passing proof is recorded. A discovered tag, static path, or executable block alone cannot establish passing conformance. |
 | **2** | Passing proof is recorded, but required scope or red proof is missing. |
@@ -59,10 +61,9 @@ and baseline so losing them cannot disappear behind the word `outside`.
 | **outside** | The whole requirement includes review or an operator act; the report does not grade it as automated conformance. |
 
 `unjudged` and `unverified` are knowledge states, not weaker numeric stages.
-They prevent an inventory scan from inventing a passing test outcome. Stage 1
-awaits an executable expected-failure mechanism; skips and TODOs are not proof.
-Unexecuted integration blocks remain named intent and cannot be attested as
-passing witnesses.
+They prevent an inventory scan from inventing a test outcome. Skips and TODOs
+are not proof. Unexecuted integration blocks remain named intent and cannot
+be attested as passing witnesses.
 
 A proof record names an exact discovered witness key, the command that
 passed, and why that evidence covers the clause at the witness's scope.
@@ -77,6 +78,58 @@ broader than its test is an incorrect assessment. The report validates record
 shape and witness/reference existence, while the actual suites remain the
 proof and review assesses their extent. New code or a changed requirement
 can warrant renewed red proof even if the test keeps its name.
+
+## Expected-failure witnesses
+
+Use `expectedFailure` from `tests/expected-failure.ts` for a demonstrated
+gap in an adopted requirement. It registers an ordinary Node test with an
+`(expected failure)` display label. The setup callback returns the assertion
+to execute:
+
+```ts
+expectedFailure("[P10] the validating boundary refuses an orphan site", () => {
+  const definition = ownWorld(); // the suite's trusted fixture builder
+  const orphan = {
+    siteId: "site-orphan", operationId: "op-missing",
+    longName: "Orphan Yard", aliases: [],
+  };
+  return () => assert.throws(() => defineWorld({
+    ...definition,
+    snapshot: { ...definition.snapshot, sites: [...definition.snapshot.sites, orphan] },
+  }), /site site-orphan names the unknown operation op-missing/);
+});
+```
+
+Setup runs outside the failure-catching boundary. Only an `AssertionError`
+from the returned assertion makes the witness green; setup failures and
+unexpected runtime exceptions still fail. Both callbacks can be async. The
+helper offers no skip or TODO mode, and an assertion that succeeds fails the
+suite with an unexpected-pass message requiring promotion. This helper is
+for portable Node suites; runtime-specific expected failures need their own
+runner support rather than importing it into workerd.
+
+Discovery records the original supplied title as the witness key and marks
+the witness `expectedFailure: true`. Record the executed outcome in
+`SPEC_JUDGMENTS` with `outcome: "expected-failure"`, the actual command, and a
+reason naming the demonstrated gap. The outcome must agree with the runner
+mode and concern a required scope. Discovery alone remains unverified; a
+green expected-failure test cannot be recorded as passing conformance.
+
+An expected-failure record takes stage 1 over partial passing evidence for
+an automated clause: one counterexample disproves the whole claim. Clauses
+with review/operator obligations remain `outside`, with the failing fact
+explicit in their evidence. Removing the recorded counterexample fails the
+ratchet. So does converting an ordinary witness into an expected failure,
+even if the ordinary witness had no passing assessment yet; equivalent
+replacement cannot lower its assertion strength.
+
+If a counterexample lowers an already passing numeric stage, the comparison
+fails until a reasoned correction or deliberate contract revision accounts
+for it. Adding a measured gap is not automatically an advance in conformance.
+When the implementation meets the assertion, replace `expectedFailure` with
+an ordinary test, execute the assertion directly, remove the expected-failure
+outcome, and record passing evidence. That promotion is an evidence advance;
+stage 3 still needs the required scope and red-proof record.
 
 ## Running the report
 
@@ -114,11 +167,11 @@ cannot inherit the old witness's proof merely by keeping the clause tagged.
 
 | Verdict | Meaning | Gate |
 | --- | --- | --- |
-| **REGRESSED** | A witness, passing proof, or red proof was lost, or a clause disappeared without retirement. | Fails |
+| **REGRESSED** | A witness or recorded proof was lost, an ordinary assertion was weakened, a numeric stage fell, or a clause disappeared without retirement. | Fails |
 | **UNREVIEWED** | Previously assessed required scopes changed without a bound correction or contract revision. | Fails |
 | **ADVANCED** | Evidence increased without losing existing evidence or changing established demands. | Reports; writer can accept |
 | **CORRECTED** | An explicit assessment correction changes authored judgments or proof records while preserving witnesses. | Reports; writer can accept |
-| **REPLACED** | An explicit equivalent replacement preserves required scopes and discovered, passing, and red-proof coverage at each scope. | Reports; writer can accept |
+| **REPLACED** | An explicit equivalent replacement preserves required scopes, ordinary assertion strength, and discovered/passing/red-proof coverage at each scope. | Reports; writer can accept |
 | **REVISED** | A deliberate contract revision explicitly accounts for the changed assessment. | Reports; writer can accept |
 | **RETIRED** | An explicit record withdraws the clause and permanently reserves its ID. | Reports; writer can accept |
 | **NEW** | A newly adopted clause enters the inventory, including a target at stage 0. | Reports; writer can accept |
@@ -174,16 +227,22 @@ The comparison, gate-integration, writer-refusal, correction, replacement,
 binding, retirement, baseline-parser, and original missing-witness controls
 were temporarily removed and their tests failed. The controls were restored
 and their file hashes matched the pre-control values. `pnpm check` passes
-all 294 tests and portable examples.
+the portable tests and examples. Expected-failure controls additionally prove
+that setup/runtime errors stay red, unexpected passes fail, stage-1 metadata
+survives baseline parsing, and positive assertions cannot be weakened into
+expected failures. Guard-removal controls are restored to their original
+hashes after each proof.
+`pnpm check` passes all 301 tests and portable examples.
 
-## Initial assessment
+## Current assessment
 
 All 44 adopted clauses have required-scope judgments. Six include review or
 operator obligations: E3, E5, P3, P4, P5, and P6. Historical test tags retain
 their witnesses without receiving inferred passing or red proof. The initial
-proof record is P8; the remaining 37 automated clauses are unverified, not
-declared broken. This is a conservative statement about recorded evidence,
-not a claim that the existing passing suites stopped working.
+fully proved clause is P8. P10 has a demonstrated stage-1 gap; the remaining
+36 automated clauses are unverified, not declared broken. This is a
+conservative statement about recorded evidence, not a claim that the
+existing passing suites stopped working.
 
 P8's command is `pnpm check`. In separate negative controls, a temporary
 TypeScript file under `tests/` and then under `examples/` contained
@@ -192,3 +251,24 @@ the gate at the tests/examples compiler fence with TS2322, “Type 'number' is
 not assignable to type 'string'.” Both probes were removed; the same gate
 passes with the original test and example tree restored. No application
 source or distribution artifact is changed by that proof.
+
+## P10 orphan-site validation gap
+
+`defineWorld` accepts a fixture containing an extra site whose operation ID
+does not exist when no team references that site. The current validator
+reaches the site/operation check through team traversal; the existing
+cross-reference test covers a referenced site, leaving this case unobserved.
+P10 already requires refusal of an incoherent world. Its statement remains
+unchanged; the failed assertion records current conformance separately.
+
+`node --test tests/world.test.ts` first ran the new assertion as an ordinary
+test and failed with **Missing expected exception**. The same assertion now
+runs through `expectedFailure` and is green because that refusal remains
+unmet. In an isolated source copy, adding a check over every site makes the
+real witness fail with **unexpectedly passed**. No application source is
+changed by this evidence work.
+
+The follow-up in `plans/now.md` closes this validation gap and promotes the
+witness. It concerns host-authored fixture validation; existing healthy
+fixtures continue to pass their checks. The green suite records the known
+gap, rather than claiming the validator already refuses it.

@@ -41,6 +41,7 @@ export interface TaggedTitle {
   readonly file: string;
   readonly title: string;
   readonly tags: readonly SpecId[];
+  readonly expectedFailure?: true;
 }
 
 export type Trait = "unit" | "smoke" | "integration" | "concurrency" | "static" | "review";
@@ -49,7 +50,7 @@ export type SuiteName = "unit" | "smoke" | "integration" | "static";
 
 export const TRAITS = new Set(["portable", "unit", "smoke", "integration", "concurrency", "static", "review"]);
 
-const TEST_TITLE = /\b(?:test|it)\(\s*(?:"((?:\\.|[^"\\])*)"|'((?:\\.|[^'\\])*)'|`([^`]*)`)/g;
+const TEST_TITLE = /\b(test|it|expectedFailure)\(\s*(?:"((?:\\.|[^"\\])*)"|'((?:\\.|[^'\\])*)'|`([^`]*)`)/g;
 const TAG = /\[([AEPW]\d+)\]/g;
 const SPEC_BLOCK = /^```[^\n]*\bspec=([AEPW]\d+)\b([^\n]*)\n([\s\S]*?)^```[ \t]*$/gm;
 
@@ -162,9 +163,11 @@ export const taggedTitles = (): readonly TaggedTitle[] => {
   for (const file of [...walk(TESTS), ...walk(WORKERD_TESTS)].filter((path) => path.endsWith(".test.ts"))) {
     const source = readFileSync(file, "utf8");
     for (const match of source.matchAll(TEST_TITLE)) {
-      const text = match[1] ?? match[2] ?? match[3] ?? "";
+      const text = match[2] ?? match[3] ?? match[4] ?? "";
       const tags = [...text.matchAll(TAG)].map((tag) => tag[1] as SpecId);
-      if (tags.length > 0) titles.push({ file: rel(file), title: text, tags });
+      if (tags.length > 0) titles.push({ file: rel(file), title: text, tags,
+        ...(match[1] === "expectedFailure" ? { expectedFailure: true as const } : {}),
+      });
     }
   }
   return titles;

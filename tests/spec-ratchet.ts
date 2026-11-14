@@ -36,11 +36,18 @@ const specId = (input: unknown): SpecId => {
 const parseWitness = (input: unknown): EvidenceWitness => {
   const row = object(input);
   if (typeof row.runnable !== "boolean") throw new Error("baseline: invalid witness runnable flag");
-  return { key: string(row.key), scope: scope(row.scope), runnable: row.runnable };
+  const witness = { key: string(row.key), scope: scope(row.scope), runnable: row.runnable };
+  if (row.expectedFailure === undefined) return witness;
+  if (row.expectedFailure !== true) throw new Error("baseline: invalid expected-failure mode");
+  return { ...witness, expectedFailure: true };
 };
 const parseProof = (input: unknown): SpecProof => {
   const row = object(input);
-  const proof = { witness: string(row.witness), command: string(row.command), why: string(row.why) };
+  const outcome = row.outcome;
+  if (outcome !== undefined && outcome !== "expected-failure") throw new Error("baseline: invalid proof outcome");
+  const proof: SpecProof = { witness: string(row.witness), command: string(row.command), why: string(row.why),
+    ...(outcome === undefined ? {} : { outcome }),
+  };
   if (row.red === undefined) return proof;
   const red = object(row.red);
   return { ...proof, red: { change: string(red.change), failure: string(red.failure), reference: string(red.reference) } };
@@ -79,7 +86,7 @@ export const parseSpecBaseline = (input: unknown): SpecBaseline => {
   const rows = array(data.clauses, (input): SpecAssessment => {
     const row = object(input);
     const state = row.state;
-    if (state !== 0 && state !== 2 && state !== 3 && state !== "unverified" && state !== "unjudged" && state !== "outside") {
+    if (state !== 0 && state !== 1 && state !== 2 && state !== 3 && state !== "unverified" && state !== "unjudged" && state !== "outside") {
       throw new Error("baseline: invalid conformance state");
     }
     return {
@@ -105,10 +112,11 @@ export const assessmentFingerprint = (row: SpecAssessment | undefined): string |
   const value = {
     id: row.id, state: row.state, requires: [...row.requires].sort(),
     witnesses: [...row.witnesses].sort((a, b) => a.key.localeCompare(b.key))
-      .map((witness) => [witness.key, witness.scope, witness.runnable]),
+      .map((witness) => [witness.key, witness.scope, witness.runnable, ...(witness.expectedFailure ? [true] : [])]),
     proofs: [...row.proofs].sort((a, b) => a.witness.localeCompare(b.witness))
       .map((proof) => [proof.witness, proof.command, proof.why,
-        proof.red === undefined ? null : [proof.red.change, proof.red.failure, proof.red.reference]]),
+        proof.red === undefined ? null : [proof.red.change, proof.red.failure, proof.red.reference],
+        ...(proof.outcome === undefined ? [] : [proof.outcome])]),
     judgmentReason: row.judgmentReason, reason: row.reason,
   };
   return createHash("sha256").update(JSON.stringify(value)).digest("hex");
@@ -127,9 +135,12 @@ const coverage = (row: SpecAssessment | undefined): Set<string> => {
   const found = new Set<string>();
   for (const witness of row?.witnesses ?? []) {
     found.add(`${witness.runnable ? "executable" : "review"}:${witness.scope}`);
+    if (witness.runnable && !witness.expectedFailure) found.add(`ordinary-assertion:${witness.scope}`);
     const proof = row?.proofs.find((entry) => entry.witness === witness.key);
-    if (proof !== undefined) found.add(`passing:${witness.scope}`);
-    if (proof?.red !== undefined) found.add(`red:${witness.scope}`);
+    if (proof !== undefined && proof.outcome !== "expected-failure") {
+      found.add(`passing:${witness.scope}`);
+      if (proof.red !== undefined) found.add(`red:${witness.scope}`);
+    }
   }
   return found;
 };
@@ -173,20 +184,24 @@ export const specEvidenceChanges = (rows: readonly SpecAssessment[], requireBase
       changes.push({ id: was.id, verdict, reason, from: assessmentFingerprint(was), to: assessmentFingerprint(now) });
     };
     for (const witness of was.witnesses) {
-      if (!now?.witnesses.some((entry) => entry.key === witness.key && entry.scope === witness.scope && entry.runnable === witness.runnable)) {
+      if (!now?.witnesses.some((entry) => entry.key === witness.key && entry.scope === witness.scope && entry.runnable === witness.runnable
+        && !(witness.expectedFailure !== true && entry.expectedFailure === true))) {
         witnessLosses.push(`lost ${witness.runnable ? "executable" : "review"} witness at ${witness.scope}: ${witness.key}`);
       }
     }
     reasons.push(...witnessLosses);
     for (const proof of was.proofs) {
       const present = now?.proofs.find((entry) => entry.witness === proof.witness);
-      if (proof.red !== undefined && present?.red === undefined) {
+      if (proof.outcome !== "expected-failure" && proof.red !== undefined && present?.red === undefined) {
         reasons.push(`lost red proof for ${proof.witness}`);
       } else if (present === undefined) {
-        reasons.push(`lost passing proof for ${proof.witness}`);
+        reasons.push(`lost ${proof.outcome === "expected-failure" ? "expected-failure" : "passing"} proof for ${proof.witness}`);
       }
     }
     if (now === undefined) reasons.push("adopted clause disappeared without retirement");
+    if (sameRequirements(was, now) && typeof was.state === "number" && typeof now?.state === "number" && now.state < was.state) {
+      reasons.push(`conformance stage ${was.state} fell to ${now.state}`);
+    }
     const record = active.get(was.id);
     if (record !== undefined) {
       const presentCoverage = coverage(now);
@@ -209,7 +224,8 @@ export const specEvidenceChanges = (rows: readonly SpecAssessment[], requireBase
       add("UNREVIEWED", "baseline differs: required evidence changed without an explicit correction or contract revision");
     } else if (assessmentFingerprint(was) !== assessmentFingerprint(now)) {
       const gained = now !== undefined && (now.proofs.length > was.proofs.length || now.witnesses.length > was.witnesses.length
-        || now.proofs.some((proof) => proof.red !== undefined && !was.proofs.some((old) => old.witness === proof.witness && old.red !== undefined)));
+        || now.proofs.some((proof) => (proof.red !== undefined && !was.proofs.some((old) => old.witness === proof.witness && old.red !== undefined))
+          || (proof.outcome !== "expected-failure" && was.proofs.some((old) => old.witness === proof.witness && old.outcome === "expected-failure"))));
       add(gained ? "ADVANCED" : "UPDATED", gained ? "evidence gained" : "assessment metadata updated");
     }
   }

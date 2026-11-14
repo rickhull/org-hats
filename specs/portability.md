@@ -147,9 +147,11 @@ invariant violation, or a fixture carrying other than exactly one
 operation. The built-in example worlds pass the same checks.
 
 *Held by:* `defineWorld` in `src/authority/world.ts`; `tests/world.test.ts`
-(pins one refusal per rule and revalidates every twin); the examples run in
+(the refusal cases and every twin, plus the executable expected-failure
+assertion for an unreferenced site's operation); the examples run in
 `bin/check`; `docs/authority_redesign.md` § Verification strategy names the
-boundary.
+boundary. [Spec conformance](../docs/spec_conformance.md) records the measured
+gap separately from this requirement.
 *If it breaks:* the first own-world fixture reaches a runtime as an
 incoherent state, fixture mistakes surface as boot-time surprises instead of
 a named error, and adoption depends on reading the engine.

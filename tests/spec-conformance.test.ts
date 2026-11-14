@@ -15,7 +15,7 @@ const fixture = () => {
   for (const dir of ["bin", "docs", "specs", "tests", "packages/cloudflare/test"]) {
     mkdirSync(join(root, dir), { recursive: true });
   }
-  for (const file of ["bin/spec-conformance", "tests/spec-index.ts", "tests/spec-conformance.ts", "tests/spec-ratchet.ts", "tests/spec-transitions.ts"]) {
+  for (const file of ["bin/spec-conformance", "bin/spec-suite", "tests/spec-index.ts", "tests/spec-conformance.ts", "tests/spec-ratchet.ts", "tests/spec-transitions.ts", "tests/expected-failure.ts"]) {
     copyFileSync(join(ROOT, file), join(root, file));
   }
   writeFileSync(join(root, "package.json"), '{"type":"module"}\n');
@@ -67,6 +67,14 @@ const runRatchetGate = (root: string, pattern = "spec evidence does not regress"
   const result = spawnSync(process.execPath, [
     "--test", `--test-name-pattern=${pattern}`, "tests/specs.test.ts",
   ], { cwd: root, env, encoding: "utf8" });
+  assert.ifError(result.error);
+  return { status: result.status, output: `${result.stdout}${result.stderr}` };
+};
+
+const runWitnessSuite = (root: string) => {
+  const env: NodeJS.ProcessEnv = { ...process.env };
+  delete env.NODE_TEST_CONTEXT;
+  const result = spawnSync(process.execPath, ["--test", "tests/behavior.test.ts"], { cwd: root, env, encoding: "utf8" });
   assert.ifError(result.error);
   return { status: result.status, output: `${result.stdout}${result.stderr}` };
 };
@@ -579,6 +587,163 @@ test("malformed baselines fail closed and the writer preserves their contents", 
       assert.match(result.error, complaint);
       assert.equal(readFileSync(path, "utf8"), malformed);
     }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("stage 1 requires a witnessed expected failure, selects its suite, and forces promotion on success", () => {
+  const root = fixture();
+  try {
+    const title = "[A999] observes the behavior";
+    const writeWitness = (kind: "expectedFailure" | "test", actual: string): void => {
+      writeFileSync(join(root, "tests/behavior.test.ts"), [
+        'import assert from "node:assert/strict";',
+        'import test from "node:test";',
+        'import { expectedFailure } from "./expected-failure.ts";',
+        kind, "(", JSON.stringify(title), ", () => ",
+        kind === "expectedFailure" ? "() => " : "",
+        `assert.equal(${JSON.stringify(actual)}, "required"));\n`,
+      ].join(""));
+    };
+    writeWitness("expectedFailure", "actual");
+    judge(root, ["portable"], []);
+    const unverified = run(root);
+    assert.equal(unverified.status, 0, unverified.error);
+    assert.match(unverified.output, /A999\s+unverified/);
+    const failedAssertion = runWitnessSuite(root);
+    assert.equal(failedAssertion.status, 0, failedAssertion.output);
+
+    judge(root, ["portable"], [{ ...proof, outcome: "expected-failure" }]);
+    const observed = run(root);
+    assert.equal(observed.status, 0, observed.error);
+    assert.match(observed.output, /A999\s+1/);
+    assert.match(observed.output, /expected failure/);
+    seedBaseline(root);
+    judge(root, ["portable"], []);
+    const forgotten = run(root, "--write");
+    assert.notEqual(forgotten.status, 0, forgotten.output);
+    assert.match(`${forgotten.output}${forgotten.error}`, /REGRESSED A999.*expected-failure proof/);
+    judge(root, ["portable"], [{ ...proof, outcome: "expected-failure" }]);
+    const selected = spawnSync(process.execPath, ["bin/spec-suite", "smoke"], { cwd: root, encoding: "utf8" });
+    assert.equal(selected.status, 0, selected.stderr);
+    assert.match(selected.stdout, /tests\/behavior\.test\.ts/);
+
+    writeWitness("expectedFailure", "required");
+    const unexpected = runWitnessSuite(root);
+    assert.notEqual(unexpected.status, 0, unexpected.output);
+    assert.match(unexpected.output, /unexpectedly passed.*promote/);
+
+    writeWitness("test", "required");
+    judge(root, ["portable"], [proof]);
+    const promoted = run(root, "--write");
+    assert.equal(promoted.status, 0, promoted.error);
+    assert.match(promoted.output, /A999\s+2/);
+    assert.match(promoted.error, /ADVANCED A999/);
+
+    writeWitness("expectedFailure", "actual");
+    judge(root, ["portable"], [{ ...proof, outcome: "expected-failure" }]);
+    const weakened = run(root, "--write");
+    assert.notEqual(weakened.status, 0, weakened.output);
+    assert.match(`${weakened.output}${weakened.error}`, /REGRESSED A999/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("expected-failure proof must match the runner mode and a required scope", () => {
+  const root = fixture();
+  try {
+    const title = "[A999] observes the behavior";
+    const source = ["expectedFailure(", JSON.stringify(title), ", () => () => {});\n"].join("");
+    writeFileSync(join(root, "tests/behavior.test.ts"), source);
+    judge(root, ["portable"], [proof]);
+    const passingClaim = run(root);
+    assert.notEqual(passingClaim.status, 0, passingClaim.output);
+    assert.match(passingClaim.error, /proof outcome does not match/);
+
+    judge(root, ["runtime"], [{ ...proof, outcome: "expected-failure" }]);
+    const wrongScope = run(root);
+    assert.notEqual(wrongScope.status, 0, wrongScope.output);
+    assert.match(wrongScope.error, /outside the required evidence scopes/);
+
+    writeFileSync(join(root, "tests/behavior.test.ts"), ["test(", JSON.stringify(title), ", () => {});\n"].join(""));
+    judge(root, ["portable"], [{ ...proof, outcome: "expected-failure" }]);
+    const ordinary = run(root);
+    assert.notEqual(ordinary.status, 0, ordinary.output);
+    assert.match(ordinary.error, /proof outcome does not match/);
+
+    writeFileSync(join(root, "tests/spec-judgments.ts"), `export const SPEC_JUDGMENTS = ${JSON.stringify([
+      { id: "A999", requires: ["portable"], why: "Portable behavior", proofs: [{ ...proof, outcome: "typo" }] },
+    ])};\n`);
+    const invalid = run(root);
+    assert.notEqual(invalid.status, 0, invalid.output);
+    assert.match(invalid.error, /invalid proof outcome/);
+
+    writeFileSync(join(root, "tests/behavior.test.ts"), "");
+    writeFileSync(join(root, "packages/cloudflare/test/expected.test.ts"), source);
+    judge(root, ["runtime"], [{ ...proof,
+      witness: "test:packages/cloudflare/test/expected.test.ts:[A999] observes the behavior", outcome: "expected-failure",
+    }]);
+    const wrongRunner = run(root);
+    assert.notEqual(wrongRunner.status, 0, wrongRunner.output);
+    assert.match(wrongRunner.error, /expectedFailure requires the portable Node runner/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a new counterexample cannot silently lower an already passing conformance stage", () => {
+  const root = fixture();
+  try {
+    writeFileSync(join(root, "docs/red-proof.md"), "The original assertion was proven red.\n");
+    const passing = { ...proof, red: { change: "Remove the refusal.", failure: "The assertion fails.", reference: "docs/red-proof.md" } };
+    judge(root, ["portable"], [passing]);
+    seedBaseline(root);
+    const title = "[A999] the additional case satisfies the requirement";
+    writeFileSync(join(root, "tests/counterexample.test.ts"), [
+      "expectedFailure(", JSON.stringify(title), ", () => () => {});\n",
+    ].join(""));
+    judge(root, ["portable"], [passing, {
+      ...proof, witness: `test:tests/counterexample.test.ts:${title}`, outcome: "expected-failure",
+      why: "A newly observed case disproves the previous whole-clause assessment.",
+    }]);
+    const report = run(root);
+    assert.notEqual(report.status, 0, report.output);
+    assert.match(`${report.output}${report.error}`, /REGRESSED A999.*stage 3.*1/);
+    declareChange(root, "correction", report);
+    const reviewed = run(root, "--write");
+    assert.equal(reviewed.status, 0, reviewed.error);
+    assert.match(reviewed.error, /CORRECTED A999/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("wrapping an unverified ordinary witness as an expected failure cannot lower the assertion bar", () => {
+  const root = fixture();
+  try {
+    const title = "[A999] observes the behavior";
+    writeFileSync(join(root, "tests/behavior.test.ts"), [
+      'import test from "node:test";', 'import assert from "node:assert/strict";',
+      "test(", JSON.stringify(title), ', () => assert.equal("required", "required"));\n',
+    ].join(""));
+    judge(root, ["portable"], []);
+    seedBaseline(root);
+    writeFileSync(join(root, "tests/behavior.test.ts"), [
+      'import { expectedFailure } from "./expected-failure.ts";', 'import assert from "node:assert/strict";',
+      "expectedFailure(", JSON.stringify(title), ', () => () => assert.equal("actual", "required"));\n',
+    ].join(""));
+    judge(root, ["portable"], [{ ...proof, outcome: "expected-failure" }]);
+    const executed = runWitnessSuite(root);
+    assert.equal(executed.status, 0, executed.output);
+    const wrapped = run(root);
+    assert.notEqual(wrapped.status, 0, wrapped.output);
+    assert.match(`${wrapped.output}${wrapped.error}`, /REGRESSED A999/);
+    declareChange(root, "replacement", wrapped);
+    const replacement = run(root, "--write");
+    assert.notEqual(replacement.status, 0, replacement.output);
+    assert.match(`${replacement.output}${replacement.error}`, /ordinary-assertion:portable/);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
