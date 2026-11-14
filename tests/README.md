@@ -64,7 +64,8 @@ workerd suites cover that seam for now.
 
 ## Spec witnesses
 
-Every invariant in `specs/` has at least one named witness. A witness is:
+Every adopted requirement in `specs/` has a named witness or an explicit
+evidence gap. A witness is:
 
 - an **executable block** in the spec, fenced as
   ` ```js spec=A7 traits=portable,smoke `;
@@ -76,9 +77,25 @@ Every invariant in `specs/` has at least one named witness. A witness is:
 
 `tests/specs.test.ts` is the gate. It parses `### A#`/`E#`/`P#`/`W#` headings,
 tagged titles, and `spec=` blocks; checks the supplementary table; and fails
-on an unwitnessed spec, an unknown id or trait, a stale static/review path, a
-failing portable block, or an integration-only id without a reason.
+on an unexplained unwitnessed spec, an unknown id or trait, a stale
+static/review path, a failing portable block, or an integration-only id
+without a reason.
 `SPEC_REPORT=1 node --test tests/specs.test.ts` prints the matrix on success.
+
+An adopted clause may precede its implementation. Record its stage-0 gap in
+`SPEC_GAPS` in `tests/spec-witnesses.ts` as `{ id, why }`, with a nonblank
+reason. The gap is not a witness. The gate always prints its ID, stage 0,
+and **UNMET** reason, even without `SPEC_REPORT`; a green gate does not mean
+the contract is satisfied. Duplicate gaps, unknown IDs, blank reasons, and
+gaps whose IDs already have witnesses fail. Remove the stage-0 record when
+a witness arrives, without narrowing the requirement to fit that witness.
+An unexecuted integration block remains recorded evidence intent, not proof
+that the clause was executed. Evidence strength and a regression baseline
+remain forward work in [`plans/spec_ratchet.md`](../plans/spec_ratchet.md).
+
+`spec-gaps.test.ts` runs the real witness gate over temporary spec fixtures:
+an explicit gap passes and reports unmet conformance, while an unexplained
+absence or an invalid gap record fails. It needs no workerd or account.
 
 Portable blocks run through `tests/spec-runtime.ts`, which exposes the public
 runtime and conformance fixtures. A block that needs a coordinator declares

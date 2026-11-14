@@ -1,7 +1,7 @@
 // The spec witness gate. It is the test-side index over `specs/`: every
-// `A#`, `E#`, `P#`, and `W#` heading needs at least one witness, and every witness
-// must name a spec that still exists. The suites themselves remain the proof;
-// this gate makes an orphaned invariant or a stale tag fail loudly.
+// `A#`, `E#`, `P#`, and `W#` heading needs a witness or an explicit evidence gap.
+// Every witness and gap must name an adopted spec. The suites remain the proof;
+// an unexplained absence or stale tag fails, while a gap reports unmet conformance.
 //
 // Run with `SPEC_REPORT=1 node --test tests/specs.test.ts` to print the
 // matrix on success. Discovery lives in `tests/spec-index.ts`, shared with
@@ -26,7 +26,7 @@ import {
   type SuiteName,
   type Tier,
 } from "./spec-index.ts";
-import { INTEGRATION_ONLY, SUPPLEMENTARY_WITNESSES } from "./spec-witnesses.ts";
+import { INTEGRATION_ONLY, SPEC_GAPS, SUPPLEMENTARY_WITNESSES } from "./spec-witnesses.ts";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 
@@ -38,7 +38,7 @@ interface Witness {
   readonly executed?: boolean;
 }
 
-test("every spec has a witness and every witness names a spec", async () => {
+test("every spec has a witness or explicit gap and every record names a spec", async () => {
   const { entries: specs, blocks, problems: specProblems } = readSpecs();
   const problems = [...specProblems];
   const byId = new Map<SpecId, Witness[]>();
@@ -143,8 +143,19 @@ test("every spec has a witness and every witness names a spec", async () => {
     }
   }
 
+  const gaps = new Map<SpecId, string>();
+  for (const gap of SPEC_GAPS) {
+    if (gaps.has(gap.id)) problems.push(`${gap.id}: duplicate evidence gap`);
+    if (!specs.has(gap.id)) problems.push(`${gap.id}: evidence gap names no spec`);
+    if (gap.why.trim().length === 0) problems.push(`${gap.id}: evidence gap needs a reason`);
+    if (byId.has(gap.id)) problems.push(`${gap.id}: evidence gap has a witness; remove the stage-0 record`);
+    gaps.set(gap.id, gap.why);
+  }
   for (const id of specs.keys()) {
-    if (!byId.has(id)) problems.push(`${id}: no witness`);
+    if (!byId.has(id) && !gaps.has(id)) problems.push(`${id}: no witness`);
+  }
+  if (gaps.size > 0) {
+    console.log(`spec\tstage\tconformance\n${[...gaps].map(([id, why]) => `${id}\t0\tUNMET: ${why}`).join("\n")}`);
   }
 
   const report = [...specs.keys()]
@@ -152,7 +163,7 @@ test("every spec has a witness and every witness names a spec", async () => {
       const list = byId.get(id) ?? [];
       const tiers = [...new Set(list.map((witness) => witness.tier))].sort().join(",");
       const labels = list.map((witness) => `${witness.tier}:${witness.kind}:${witness.label}`).join(" | ");
-      return `${id}\t${tiers || "-"}\t${labels || "UNWITNESSED"}`;
+      return `${id}\t${tiers || "-"}\t${labels || (gaps.has(id) ? "UNMET (stage 0)" : "UNWITNESSED")}`;
     })
     .join("\n");
   if (process.env.SPEC_REPORT === "1" || problems.length > 0) {

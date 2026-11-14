@@ -60,15 +60,19 @@ regression. Losing executable evidence in favor of review must remain visible.
 
 ### 1. Make an unwitnessed adopted clause legal
 
-Revise the spec-writing protocol and witness gate together. Preserve the
-missing-witness failure for an unexplained absence; accept a named stage-0
-record with a reason. Keep unmet-state prose outside the timeless clause.
+Implemented: `specs/README.md` permits adopted requirements before their
+implementation. `SPEC_GAPS` in `tests/spec-witnesses.ts` records stage-0
+reasons; the witness gate always reports these clauses as UNMET. Unknown,
+duplicate, blank, and already-witnessed gap records fail. The requirement
+and its current evidence stay separate.
 
-Done when a fixture clause with an explicit gap passes, the same clause
-without a gap record fails, and the report identifies the clause as unmet.
-Prove the acceptance condition red against the existing gate first. Likely
-files: `specs/README.md`, `tests/spec-witnesses.ts`, `tests/specs.test.ts`,
-`tests/README.md`, and a focused test fixture or suite.
+Closing evidence: `tests/spec-gaps.test.ts` runs the real gate over temporary
+contracts. Its acceptance test failed against the original gate with
+`A999: no witness`, then passed with the gap record and failed without it.
+Removing the missing-witness control made that acceptance test fail again;
+restoring it returned the focused suite to green. Existing published clauses
+retain their witnesses; no production gap is invented for the fixture.
+`pnpm check` passes all 270 tests, compiler fences, and portable examples.
 
 ### 2. Classify evidence and report current conformance
 

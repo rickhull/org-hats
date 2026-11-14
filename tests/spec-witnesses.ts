@@ -38,6 +38,15 @@ export interface IntegrationOnly {
   readonly why: string;
 }
 
+export interface SpecGap {
+  readonly id: SpecId;
+  readonly why: string;
+}
+
+// Stage 0: adopted requirements with no witness yet. These are gaps, never
+// evidence of conformance. Keep implementation status out of the spec clause.
+export const SPEC_GAPS: readonly SpecGap[] = [];
+
 export const SUPPLEMENTARY_WITNESSES: readonly SupplementaryWitness[] = [
   // Conformance cases run through the public surface in the portable ring.
   { kind: "conformance", id: "A1", caseId: "OH-CMD-02" },

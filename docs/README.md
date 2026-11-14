@@ -3,15 +3,17 @@
 This directory documents the working system. A doc here that describes a
 past state is a bug and is updated in the same commit as the change — the
 migration note is the deliberate exception, because its subject is the
-transition. The named invariants distilled from these docs live in
-[`specs/`](../specs/); forward-looking work is in `plans/`; history is in
+transition. Adopted requirements live in
+[`specs/`](../specs/), independently of current conformance; proposals and
+implementation work are in `plans/`; history is in
 commit messages.
 
-The contracts this repository owns are implemented, so they are documented
-here as built rather than in a design-stage `specs/` — the specs directory
-here holds invariants, not drafts. Quartermaster's `specs/` holds its
-design-stage consumer contracts; where one disagrees with these docs, the
-public `org-hats` docs are normative for the seam.
+These docs describe the implemented contracts. Specs may state adopted
+requirements whose implementation or evidence is still owed; their evidence
+gaps are recorded separately by the [spec witness protocol](../specs/README.md).
+Adoption alone does not change the shipped interface. Where a consumer's
+target contract differs from these docs, the public `org-hats` docs remain
+normative for the implemented seam.
 
 ## Normative
 
