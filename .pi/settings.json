@@ -1,7 +1,7 @@
 {
   "skills": [
-    "~/.agents/packs/cloudflare",
-    "~/.agents/packs/typescript",
-    "~/.agents/packs/design/modern-web-guidance"
+    "~/.local/share/agent-skills/current/.agents/packs/cloudflare",
+    "~/.local/share/agent-skills/current/.agents/packs/typescript",
+    "~/.local/share/agent-skills/current/.agents/packs/design/modern-web-guidance"
   ]
 }

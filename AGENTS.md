@@ -158,21 +158,15 @@ The local Pi mesh is an interrupt channel, not a second relay.  Follow
 
 ## Delegation
 
-Work that splits into two or more durable, weakly-coupled areas, needing
-judgment at the lane or integration level and able to run as parallel
-specialist lanes, runs through the `moshpit` skill: one orchestrator liaises
-with Rick, plans, and outsources execution to the cheapest capable subagents,
-retiring each before its context fills.  A reasonable two-lane parallel split
-is enough to try it; a repository-wide sweep after a pivot is a base case,
-with mechanical chunks delegated to `agentic-sweep` or pooled helpers.  The
-layers are `me`, `orchestrator`, `specialist`, `helper`.
+Use `moshpit` only when Rick explicitly invokes it (`/skill:moshpit`,
+`/moshpit`, or names it in chat). It handles parallel areas requiring
+judgment at the lane or integration level; its entry test gates fan-out.
+Otherwise keep judgment inline.
 
-The skill lives once in the shared skill library (`agent-skills`, core,
-globally discovered); there is no per-repo copy to keep in step.  Invoke it
-deliberately — with no real parallelism, or for a pure mechanical sweep in one
-checkout, do the work inline or use `agentic-sweep` directly.  The entry test
-gates the intake; a failing test means no fan-out.  On a threshold case, the
-run ends with a short self-evaluation of whether the skill earned its keep.
+`agentic-sweep` remains agent-selectable for mechanical batches: the edit
+must be statable once in a brief and verifiable by reviewing the diff,
+without per-file judgment calls. Both skills live in the shared library;
+keep no per-repository copies.
 
 ## Tooling
 
@@ -302,9 +296,9 @@ forward-looking plans in `plans/`.
 **This repository owns no skills.** Every skill it offers comes from the
 shared agent-skills library at `~/.agents/packs`; `.agents/skills` holds
 generated per-skill symlinks that are gitignored, and `.envrc` runs
-`bin/wire-skills` on shell entry.  The packs are `cloudflare` and
+the installed `agent-skills plug` on shell entry. The packs are `cloudflare` and
 `typescript`, plus `design/modern-web-guidance` selected singly; they are
-named in `bin/wire-skills` and `.pi/settings.json`, which are changed
+named in `.envrc` and `.pi/settings.json`, which are changed
 together.  `.claude/skills` is a tracked symlink to `.agents/skills`.
 Links are per skill and never per pack: Claude Code does not recurse a linked
 pack directory, so a pack-level link offers nothing, while Codex recurses and

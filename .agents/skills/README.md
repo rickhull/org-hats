@@ -6,7 +6,7 @@ tracked: this directory holds generated symlinks, one per skill, and this
 README.  Readers ignore root `.md` files, so the README is not a skill.
 
 ```sh
-bin/wire-skills        # generate the links; run by .envrc on shell entry
+agent-skills plug --packs cloudflare,typescript --skills modern-web-guidance
 ```
 
 ## The selection
@@ -15,14 +15,14 @@ bin/wire-skills        # generate the links; run by .envrc on shell entry
 12 and 5 skills, with no name collision between them or with the library's
 core skills.  One skill is selected singly: `design/modern-web-guidance`, for
 the browser playground, without taking the rest of the `design` pack.  Change
-the selection in `bin/wire-skills` and `.pi/settings.json` together; they are
+the selection in `.envrc` and `.pi/settings.json` together; they are
 the two places this repository names what it wires.
 
 ## Why links, and why one per skill
 
 A symlink cannot hold `~`, so a committed link would carry one machine's
 absolute home path.  The links are therefore machine-local and gitignored, and
-the **generator** is the tracked part.
+`.envrc` tracks the selection and runs the installed CLI on shell entry.
 
 The layout is one link per **skill**, never one per **pack**, because the three
 harnesses discover differently:
@@ -38,9 +38,11 @@ single tracked `.claude/skills -> ../.agents/skills` symlink.  Never create
 real files under `.claude/skills/`: they would be invisible to the other
 harnesses.
 
-`bin/wire-skills` is idempotent, prunes links whose target is gone, refuses to
+`agent-skills plug` is idempotent, prunes links whose target is gone, refuses to
 overwrite a real path, and **fails loudly when a pack is missing** rather than
-leaving a clone silently offering no skills.
+leaving a clone silently offering no skills. It emits the matching pi settings
+with `--print-settings`; paste that fragment into `.pi/settings.json`.
+The CLI owns generation; this repository owns only its selection.
 
 ## House skills
 
