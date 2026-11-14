@@ -39,8 +39,10 @@ The split, one line each:
   does not establish full conformance. The convention and traits are in
   `tests/README.md`. The [conformance report](../docs/spec_conformance.md)
   records required evidence scopes and proof separately from these clauses.
-  Its baseline regression comparison remains forward work in
-  [`plans/spec_ratchet.md`](../plans/spec_ratchet.md).
+  Its baseline comparison gates lost or weakened evidence without preventing
+  adoption of unmet targets. Corrections, equivalent replacements, deliberate
+  contract revisions, and retirements have explicit records; the report's
+  protocol explains them. A retired ID remains reserved.
 
 ## The files
 

@@ -94,19 +94,27 @@ that the clause was executed.
 
 `node bin/spec-conformance` reports required and available evidence scopes
 without running the suites. `--json` includes exact witness keys and authored
-proof provenance; `--write` creates the deterministic baseline and refuses
-to overwrite changed evidence. `tests/spec-judgments.ts` records required
-scopes and passing/red proof; discovered tags alone remain **unverified**.
+proof provenance and comparison verdicts; `--write` updates the deterministic
+baseline after the shared comparison succeeds. `tests/spec-judgments.ts`
+records required scopes and passing/red proof; discovered tags alone remain
+**unverified**.
 See [Spec conformance](../docs/spec_conformance.md) for the model and the
-initial audit. The baseline comparison and regression gate remain forward
-work in [`plans/spec_ratchet.md`](../plans/spec_ratchet.md).
+initial audit. `tests/spec-ratchet.ts` supplies the same comparison to the
+report, writer, and a test in `tests/specs.test.ts`: lost witnesses or proof
+fail, including executable loss from an `outside` clause. Changes to existing
+required scopes need an explicit correction or revision. Reasoned records in
+`tests/spec-transitions.ts` bind the exact old and new assessments; accepted
+records survive in the baseline and cannot authorize a later regression.
+Missing or malformed baselines fail the gate and writer. Advances and new
+unmet requirements remain legal.
 
 `spec-gaps.test.ts` runs the real witness gate over temporary spec fixtures:
 an explicit gap passes and reports unmet conformance, while an unexplained
 absence or an invalid gap record fails. It needs no workerd or account.
 `spec-conformance.test.ts` exercises the report and writer over temporary
 contracts, including scope mismatch, missing red proof, unexecuted blocks,
-stale provenance, review obligations, and deterministic snapshots.
+stale provenance, review obligations, deterministic snapshots, regressions,
+advances, explicit corrections/replacements/revisions, and terminal retirement.
 
 Portable blocks run through `tests/spec-runtime.ts`, which exposes the public
 runtime and conformance fixtures. A block that needs a coordinator declares

@@ -191,3 +191,8 @@ test("every spec suite resolves to files that exist", () => {
     }
   }
 });
+
+test("spec evidence does not regress against its baseline", async () => {
+  const { assertSpecEvidence } = await import("./spec-ratchet.ts");
+  assertSpecEvidence();
+});

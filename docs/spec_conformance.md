@@ -16,7 +16,9 @@ account, reaches into a consumer checkout, or executes proof commands.
 | `tests/spec-index.ts` and `tests/spec-witnesses.ts` | Discovered witnesses, supplementary witnesses, and explicit gaps |
 | `tests/spec-judgments.ts` | Human judgments of required evidence scopes and recorded proof |
 | `tests/spec-conformance.ts` | Evidence discovery, validation, and classification |
-| `docs/spec-conformance.lock` | Generated historical snapshot; never hand-edited |
+| `tests/spec-transitions.ts` | Reasoned corrections, equivalent replacements, contract revisions, and retirements |
+| `tests/spec-ratchet.ts` | Baseline parser and the one comparison rule used by the report, gate, and writer |
+| `docs/spec-conformance.lock` | Generated historical snapshot and accepted transition records; never hand-edited |
 
 No second spec parser or suite selector is introduced. Tests keep their
 existing tier and trait conventions. Scopes are sets of obligations, not a
@@ -89,13 +91,90 @@ reason, followed by a distribution. JSON includes exact witness keys,
 required-scope reasons, and proof provenance. A newly adopted clause need not
 wait for the scope audit: it can carry an explicit gap and appear at stage 0.
 
-The writer creates the baseline atomically and deterministically, without
-timestamps. In this reporting slice it creates a new snapshot or reproduces
-an identical one; it refuses to overwrite a changed snapshot. The comparison
-policy for advances, corrections, retirement, and regressions is still
-forward work in [the ratchet plan](../plans/spec_ratchet.md). There is no
-evidence-regression gate yet, and a green report does not mean every clause
-is at stage 3. Do not hand-edit the baseline to quiet a difference.
+The report compares current evidence with the tracked baseline. The same
+comparison runs in `tests/specs.test.ts`, so `pnpm check` gates evidence
+regressions. A green comparison does not mean every clause is at stage 3;
+new adopted targets with explicit gaps remain legal.
+
+`--write` updates the baseline atomically and deterministically after a
+successful comparison, without timestamps. It accepts advances and explicit
+reviewed transitions, preserves the existing file on failure, and refuses
+to recreate a missing baseline over an unknown past. Restore a lost tracked
+snapshot before checking or writing. A read-only report can still inspect
+current evidence without a baseline; it cannot establish non-regression in
+that case. Do not hand-edit the baseline to quiet a difference.
+
+## Comparison verdicts
+
+The comparison protects witness identity and passing/red proof independently
+of the aggregate stage. Removing an unverified runtime witness still loses
+evidence, and removing an executable witness from an `outside` clause still
+fails even when a review witness remains. A replacement at another scope
+cannot inherit the old witness's proof merely by keeping the clause tagged.
+
+| Verdict | Meaning | Gate |
+| --- | --- | --- |
+| **REGRESSED** | A witness, passing proof, or red proof was lost, or a clause disappeared without retirement. | Fails |
+| **UNREVIEWED** | Previously assessed required scopes changed without a bound correction or contract revision. | Fails |
+| **ADVANCED** | Evidence increased without losing existing evidence or changing established demands. | Reports; writer can accept |
+| **CORRECTED** | An explicit assessment correction changes authored judgments or proof records while preserving witnesses. | Reports; writer can accept |
+| **REPLACED** | An explicit equivalent replacement preserves required scopes and discovered, passing, and red-proof coverage at each scope. | Reports; writer can accept |
+| **REVISED** | A deliberate contract revision explicitly accounts for the changed assessment. | Reports; writer can accept |
+| **RETIRED** | An explicit record withdraws the clause and permanently reserves its ID. | Reports; writer can accept |
+| **NEW** | A newly adopted clause enters the inventory, including a target at stage 0. | Reports; writer can accept |
+| **UPDATED** | Assessment metadata or an initial scope judgment changes without evidence loss. | Reports; writer can accept |
+
+A correction cannot cover removed witnesses. An equivalent replacement
+cannot lower required scopes or any previously present evidence coverage;
+its reason explains why the new assertion observes the same obligation.
+A revision accompanies a deliberate change to the spec, with the affected
+ID and rationale. An implementation defect does not justify narrowing the
+contract. Consumer-facing changes retain the consumer re-review rule.
+
+## Recording a deliberate change
+
+First run the report against the changed tree. It prints the before/after
+assessment fingerprints on each verdict; JSON exposes them as `from` and
+`to`. Record the decision in `SPEC_TRANSITIONS` in
+`tests/spec-transitions.ts`:
+
+```ts
+{
+  id: "A7",
+  kind: "correction", // or replacement, revision, retirement
+  from: "<the report's 64-character from fingerprint>",
+  to: "<the report's 64-character to fingerprint>",
+  why: "Explain the specific correction or deliberate contract change.",
+}
+```
+
+Retirement uses `to: null` and requires the clause to be absent. Other kinds
+require a present clause. Duplicate pending decisions, blank reasons, and
+decisions that do not match both assessments fail. Fingerprints normalize
+property order and evidence ordering; they bind the assessment, not the
+semantic interpretation of the spec's prose. Review the associated spec
+change when a record declares a contract revision.
+
+Run the report again, then `node bin/spec-conformance --write`. The generated
+baseline retains the accepted decision and its reason. An accepted source
+record may stay or be removed; it is consumed and cannot authorize another
+loss. Retired IDs cannot re-enter as new clauses. Review the declaration and
+generated baseline together, then run `pnpm check`.
+
+## Comparison evidence
+
+`tests/spec-conformance.test.ts` removes P8's red proof in an isolated
+fixture and proves the report, real portable gate, and writer all fail while
+the old baseline remains intact. It also proves same-stage runtime witness
+loss, executable loss while the original review-witness gate still passes,
+advances, bound corrections and revisions, equivalent replacement,
+retirement, and continued adoption of unmet clauses.
+
+The comparison, gate-integration, writer-refusal, correction, replacement,
+binding, retirement, baseline-parser, and original missing-witness controls
+were temporarily removed and their tests failed. The controls were restored
+and their file hashes matched the pre-control values. `pnpm check` passes
+all 294 tests and portable examples.
 
 ## Initial assessment
 

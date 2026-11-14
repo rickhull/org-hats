@@ -101,22 +101,29 @@ The remaining distribution is 37 unverified and six outside; historical tags
 were not retroactively promoted to proof.
 `pnpm check` passes all 280 tests, compiler fences, and portable examples.
 
-Until slice 3 defines the comparison policy, the writer refuses *any* changed
-existing snapshot. This keeps a correction visible without silently accepting
-a regression; verdicts distinguishing the two are the next slice's work.
-
 ### 3. Gate evidence regressions
 
-Compare computed evidence with the baseline using one authoritative rule.
-Preserve all existing unknown-ID, stale-path, block, and portable/runtime
-checks. Define explicit handling for contract revision, retirement, and
-correction so updating the baseline is not the routine cure for lost proof.
-This slice follows slice 2.
+Implemented: `tests/spec-ratchet.ts` owns the parsed baseline and comparison
+used by the report, portable witness gate, and writer. It protects witness
+identity and passing/red proof even when the aggregate stage is unchanged or
+the clause is `outside`. Required-scope changes are explicit. The writer
+accepts advances, new clauses, metadata updates, and reviewed corrections,
+equivalent replacements, contract revisions, and retirements; regressions,
+unreviewed scope changes, and missing/malformed baselines fail closed.
 
-Done when removing a witness or replacing it with evidence of insufficient
-scope fails; an advance and an honest correction receive distinct reports;
-and an unexplained missing witness still fails. Prove each control red by
-removing it and restoring it, with no temporary mutation left behind.
+`tests/spec-transitions.ts` binds each reasoned decision to the exact old and
+new assessments. The generated baseline keeps accepted records, preventing
+replay; retirement permanently reserves the ID. Corrections preserve
+witnesses; replacements preserve requirements and per-scope evidence. The
+implemented workflow and verdicts live in `docs/spec_conformance.md`.
+
+Closing evidence: fixtures remove P8's red proof and fail the report, real
+portable gate, and writer; remove a runtime witness while the stage stays 2;
+and remove an executable witness while the original review-witness gate
+still passes. Other fixtures prove advances versus corrections, bound
+revisions, replacements, retirement, and adoption of a new unmet target.
+Removing the guards makes their tests fail, restoring them matches the
+pre-control hashes, and `pnpm check` passes all 294 tests and examples.
 
 ### 4. Add executable expected failures
 
