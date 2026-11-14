@@ -127,6 +127,9 @@ normative for the implemented seam.
 
 ## Implementation notes
 
+- [`spec_conformance.md`](spec_conformance.md) — adopted contracts versus
+  assessed evidence: required scopes, proof provenance, the report, and its
+  generated baseline.
 - [`type_safety.md`](type_safety.md) — compiler guarantees, the confirmed
   parsing and ownership gaps, their evidence, and the boundary between
   implementation defects and type-design opportunities.

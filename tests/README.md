@@ -90,12 +90,23 @@ the contract is satisfied. Duplicate gaps, unknown IDs, blank reasons, and
 gaps whose IDs already have witnesses fail. Remove the stage-0 record when
 a witness arrives, without narrowing the requirement to fit that witness.
 An unexecuted integration block remains recorded evidence intent, not proof
-that the clause was executed. Evidence strength and a regression baseline
-remain forward work in [`plans/spec_ratchet.md`](../plans/spec_ratchet.md).
+that the clause was executed.
+
+`node bin/spec-conformance` reports required and available evidence scopes
+without running the suites. `--json` includes exact witness keys and authored
+proof provenance; `--write` creates the deterministic baseline and refuses
+to overwrite changed evidence. `tests/spec-judgments.ts` records required
+scopes and passing/red proof; discovered tags alone remain **unverified**.
+See [Spec conformance](../docs/spec_conformance.md) for the model and the
+initial audit. The baseline comparison and regression gate remain forward
+work in [`plans/spec_ratchet.md`](../plans/spec_ratchet.md).
 
 `spec-gaps.test.ts` runs the real witness gate over temporary spec fixtures:
 an explicit gap passes and reports unmet conformance, while an unexplained
 absence or an invalid gap record fails. It needs no workerd or account.
+`spec-conformance.test.ts` exercises the report and writer over temporary
+contracts, including scope mismatch, missing red proof, unexecuted blocks,
+stale provenance, review obligations, and deterministic snapshots.
 
 Portable blocks run through `tests/spec-runtime.ts`, which exposes the public
 runtime and conformance fixtures. A block that needs a coordinator declares

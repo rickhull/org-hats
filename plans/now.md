@@ -1,11 +1,11 @@
 # Now — small actionable items
 
-- [ ] Define required evidence scopes and red-proof records — from
-  [`spec_ratchet.md`](spec_ratchet.md), slice 2; done when the model can
-  distinguish unobserved, insufficient, fully proved, and review evidence
-  without inferring proof from a test tag or sorting tiers into a universal
-  strength order. Use it for the clause audit, report, and generated baseline
-  described in the topic.
+- [ ] Compare current evidence with the generated baseline — from
+  [`spec_ratchet.md`](spec_ratchet.md), slice 3; done when lost or insufficient
+  witnesses fail, advances and honest corrections have distinct verdicts,
+  intentional contract changes are explicit, and regenerating the baseline
+  cannot quietly accept a regression. Preserve the existing witness checks
+  and track executable evidence even for `outside` clauses.
 
 Item shape: `- [ ] <action> — from <topic, if any>; done when <evidence>.`
 Remove accepted items; move blocked items to later.

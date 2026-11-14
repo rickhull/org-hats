@@ -37,8 +37,9 @@ The split, one line each:
   blocks. An unexplained missing witness still fails the portable ring;
   an explicit gap passes and always reports **UNMET**, stage 0. A green gate
   does not establish full conformance. The convention and traits are in
-  `tests/README.md`. Evidence-strength classification and the baseline
-  regression comparison are forward work in
+  `tests/README.md`. The [conformance report](../docs/spec_conformance.md)
+  records required evidence scopes and proof separately from these clauses.
+  Its baseline regression comparison remains forward work in
   [`plans/spec_ratchet.md`](../plans/spec_ratchet.md).
 
 ## The files

@@ -40,6 +40,12 @@ Use the preliminary stages as the design vocabulary:
 | 2 | Passing evidence does not meet the clause's required scope. |
 | 3 | Passing evidence meets the required scope and has recorded red proof. |
 
+The implemented report also names `unjudged` and `unverified` as knowledge
+states: an adopted clause may await its required-scope assessment, and a
+discovered tag cannot establish a passing outcome. Neither is a numeric
+stage. A requirement containing review or an operator act remains `outside`
+the automated stage order, with its executable evidence still recorded.
+
 Keep review and operator evidence explicit rather than pretending they are
 automated proof. Preserve existing IDs, executable blocks, and the portable
 and runtime fences. An integration block without an executor is recorded
@@ -76,16 +82,28 @@ retain their witnesses; no production gap is invented for the fixture.
 
 ### 2. Classify evidence and report current conformance
 
-Define required evidence scopes and red-proof records; audit the existing
-clauses without granting stage 3 merely because a tag exists. Derive the
-report from shared discovery and separate judgments. Introduce the generated
-baseline with its explicit writer. This slice follows slice 1.
+Implemented: `tests/spec-judgments.ts` audits required evidence scopes for all
+44 clauses. `node bin/spec-conformance` reports from shared discovery;
+`--json` exposes exact witnesses and authored proof; `--write` creates
+`docs/spec-conformance.lock` atomically and deterministically. Rules and the
+initial audit are in `docs/spec_conformance.md`, separate from the published
+runtime inventory.
 
-Done when the report distinguishes unobserved, insufficient, fully proved,
-and review evidence, including an unexecuted integration block, and repeated
-baseline generation is deterministic. Classification corrections are visible
-without implying the implementation changed. Keep report tooling separate
-from the published `org-hats/conformance` runtime inventory.
+Closing evidence: `tests/spec-conformance.test.ts` proves discovery alone
+does not establish a pass, portable proof cannot satisfy a runtime demand,
+every required scope needs red proof for stage 3, review remains explicit,
+and unexecuted blocks and stale references cannot be attested as proof. The
+fixtures prove stage 0, 2, and 3, unverified and outside states, and unchanged
+baseline regeneration. P8's tests/examples compiler fence was independently
+proved red with temporary ill-typed files in each tree, then green after
+both probes were removed; the record seeds the one initial stage-3 clause.
+The remaining distribution is 37 unverified and six outside; historical tags
+were not retroactively promoted to proof.
+`pnpm check` passes all 280 tests, compiler fences, and portable examples.
+
+Until slice 3 defines the comparison policy, the writer refuses *any* changed
+existing snapshot. This keeps a correction visible without silently accepting
+a regression; verdicts distinguishing the two are the next slice's work.
 
 ### 3. Gate evidence regressions
 

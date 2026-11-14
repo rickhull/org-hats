@@ -1,0 +1,40 @@
+#!/usr/bin/env node
+// Report evidence without running suites or changing the adopted contracts.
+import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { specConformance } from "../tests/spec-conformance.ts";
+
+const args = process.argv.slice(2);
+if (args.length > 1 || args.some((arg) => !["--json", "--write"].includes(arg))) {
+  console.error("usage: node bin/spec-conformance [--json|--write]");
+  process.exit(2);
+}
+
+try {
+  const rows = specConformance();
+  if (args.includes("--json")) {
+    console.log(JSON.stringify({ version: 1, clauses: rows }, null, 2));
+  } else {
+    for (const row of rows) {
+      const available = [...new Set(row.witnesses.map((witness) => witness.scope))].sort();
+      console.log(`${row.id}\t${row.state}\trequires ${row.requires.join(",") || "unjudged"}; available ${available.join(",") || "none"}; ${row.reason}`);
+    }
+    const counts = new Map();
+    for (const row of rows) counts.set(row.state, (counts.get(row.state) ?? 0) + 1);
+    console.log(`${rows.length} clauses — ${[...counts].map(([state, count]) => `${count} ${state}`).join(", ")}`);
+  }
+  if (args.includes("--write")) {
+    const path = fileURLToPath(new URL("../docs/spec-conformance.lock", import.meta.url));
+    const snapshot = `{\n  "version": 1,\n  "clauses": [\n${rows.map((row) => `    ${JSON.stringify(row)}`).join(",\n")}\n  ]\n}\n`;
+    if (existsSync(path) && readFileSync(path, "utf8") !== snapshot) {
+      throw new Error("baseline differs; comparison policy is pending; the existing snapshot is preserved");
+    }
+    const temporary = `${path}.${process.pid}.tmp`;
+    writeFileSync(temporary, snapshot);
+    renameSync(temporary, path);
+    console.error("spec-conformance: baseline written (evidence snapshot; regression gate pending)");
+  }
+} catch (error) {
+  console.error(`spec-conformance: ${error instanceof Error ? error.message : String(error)}`);
+  process.exitCode = 1;
+}
