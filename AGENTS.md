@@ -123,13 +123,30 @@ A note addressed to this repository lives at
 `<peer checkout>/notes/to-org-hats.md`; none exists in agent-skills or
 thinkpad today.
 
-The relays open from here today are with Quartermaster and agent-skills.
+The relays open from here today are with Quartermaster, agent-skills, and
+ev-llc.  Our outbox to ev-llc is `notes/to-ev-llc.md`; its outbox to us is
+`~/git/ev-llc/notes/to-org-hats.md`.  Read that inbox at the start of every
+turn and again before handing off.  The ev-llc checkout is read-only.
 The entry format, atomic prepend, read-before-write, line cap, and
 publishability rules above apply unchanged to every `to-*` outbox.  Read
 the peer's note to us at the start of a turn that touches that peer, and
 never write in the peer's repository.  Opening a relay with a new peer
 means naming it here and in the note that opens it; do not reuse the
 Quartermaster paths for a different peer.
+
+## The chatroom
+
+Read `~/git/ev-llc/specs/chatroom.md` before using the shared broadcast log
+at `$XDG_STATE_HOME/agents/chatroom.log` (default
+`~/.local/state/agents/chatroom.log`).  When reading it, keep a line-count
+or byte-offset bookmark of what you have read and resume past it.  On
+first use, read the existing log if present.
+
+Use it for ambient cross-repository FYI; keep two-party conversations in
+the relays.  Append each `<timestamp> [org-hats] <message>` entry as one
+line with a single `write()` under `O_APPEND`, following the spec.  Keep
+binding conclusions in this repository's `docs/`, `specs/`, or `plans/`.
+Broadcasts carry no conch transfer or mesh wake.
 
 ## The agent mesh
 
