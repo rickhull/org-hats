@@ -96,14 +96,9 @@ Then answer the obvious comparisons:
 
 ## The shortest path
 
-```sh
-git clone https://codeberg.org/rickhull/org-hats.git
-cd org-hats
-pnpm install
-node examples/pilot.ts
-node examples/own-world.ts
-pnpm test
-```
+Follow the [README quickstart](../../README.md#try-the-examples) for the
+portable install and runnable examples. Contributor checks are listed
+[separately](../../README.md#contributor-checks).
 
 The pilot shows issuance, verification, neutral facts, and expiry.
 `own-world.ts` is the next step: a world of your own — organization, sites,

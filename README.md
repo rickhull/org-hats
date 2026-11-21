@@ -76,7 +76,7 @@ Requires Node 24+ and pnpm:
 ```sh
 git clone https://codeberg.org/rickhull/org-hats.git
 cd org-hats
-pnpm install
+pnpm install --frozen-lockfile --filter org-hats
 node examples/pilot.ts
 node examples/own-world.ts
 node examples/consumer-access.ts
@@ -86,7 +86,9 @@ node examples/consumer-access.ts
 - `own-world.ts`: Define an organization, sites, teams, grants, and policy; select a different hat and verify the changed capacity.
 - `consumer-access.ts`: Verify the envelope in a consuming service and handle closed failure kinds.
 
-All example worlds use synthetic data. The [tutorial](docs/tutorial.md) follows commands, refresh, disable, and crossed grants.
+This installs the portable root's dependencies; the examples do not need the
+Cloudflare runtime. All example worlds use synthetic data. The
+[tutorial](docs/tutorial.md) follows commands, refresh, disable, and crossed grants.
 
 For a visual experiment, run `pnpm playground` and open
 <http://127.0.0.1:4173>. The [authority playground](examples/playground/README.md)
@@ -94,12 +96,6 @@ lets you switch operations and hats, compare the authority layers, revoke a gran
 advance to expiry using the real engine and verifier in browser memory.
 Its **From actor to access** lesson separates actor creation, identity
 activation, and granting authority.
-
-```sh
-pnpm verify
-```
-
-The full verification gate checks the portable suites, type and import boundaries, examples, release metadata, and the Cloudflare workerd suite (workerd is Cloudflare's server-side JavaScript runtime). `pnpm test` runs the portable tests; `pnpm check:cloudflare` runs the reference-runtime tests.
 
 ## Integrate
 
@@ -170,6 +166,20 @@ The design-level [threat model](docs/threat_model.md) and the [key-compromise ru
 | `org-hats-cloudflare` | Reference runtime with SQLite-backed coordinators (the authority's state holders) and service bindings |
 
 The portable `src/` modules avoid Cloudflare imports and ambient runtime types. The Cloudflare runtime is the deployed reference implementation; the in-memory runtime is for examples and tests. The full conformance inventory runs against the workerd coordinators; the deployed service-binding smoke test is a narrower claim, not equivalent to full conformance.
+
+### Contributor checks
+
+After the portable install above, `pnpm check` runs the portable compiler and
+import fences, typechecks, examples, and tests. For the full workspace gate,
+install the Cloudflare dependencies too:
+
+```sh
+pnpm install --frozen-lockfile
+pnpm verify
+```
+
+The full gate also checks build freshness and runs the Cloudflare workerd
+suite. See [the test rings](tests/README.md#rings) for targeted checks.
 
 ## Versions and distribution
 
