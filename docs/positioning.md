@@ -96,6 +96,31 @@ policy; a directory remains the identity source.
 - **Deployment is the host's act; upstream ends at the published release.**
   `docs/cloudflare.md` § Deployment contract; `docs/publishing.md`.
 
+### Evidence of fit outside the reference consumer
+
+The Professional Operation and Festival fixtures preserve the reference
+consumer's design cases. The Berlin Airlift fixture adds a different domain:
+a multi-airfield coalition, secondment across organizations, and shared read
+reach. Their definitions are in `src/authority/twins.ts`; structural assertions
+are in `tests/twins.test.ts`. These are authored model examples, not
+independent adoption evidence. A different setting alone does not establish
+that another organization can use the model without contortion.
+
+The architecture's goal of usefulness outside Quartermaster remains a goal.
+A stronger claim needs a real use case whose requirements are gathered
+independently of the existing model, with its owner reviewing the mapping,
+the unmet requirements, and any host policy needed to make it work. Another
+fixture chosen to fit `operation` / `site` / `team` would not close that gap.
+The revisit condition is recorded in [`../plans/later.md`](../plans/later.md).
+
+Repository size is a separate question. Source, test, and documentation line
+counts describe maintenance surface; they do not measure the concepts a
+consumer must learn or the work needed to integrate. A simplification proposal
+needs a concrete cost, such as duplicated guidance drifting, a caller
+reconstructing authority rules, or a required workflow that can be shortened
+while preserving its guarantees. Counts alone do not justify removing a
+contract, check, or migration guide.
+
 ## What not to claim
 
 - "RBAC", "ABAC", "ReBAC", "Zanzibar", or "a policy engine" as the category.
