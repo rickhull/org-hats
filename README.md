@@ -74,6 +74,8 @@ A grant is wearable only when it is not revoked, the actor is enabled, and the o
 Requires Node 24+ and pnpm:
 
 ```sh
+git clone https://codeberg.org/rickhull/org-hats.git
+cd org-hats
 pnpm install
 node examples/pilot.ts
 node examples/own-world.ts
@@ -104,7 +106,7 @@ The full verification gate checks the portable suites, type and import boundarie
 There is no package-registry publication. Pin a release tag (or, for stronger reproducibility, an exact commit). For example:
 
 ```sh
-pnpm add "git+https://codeberg.org/rickhull/org-hats.git#v3.8.0"
+pnpm add "git+https://codeberg.org/rickhull/org-hats.git#v4.0.0"
 ```
 
 The authority side exposes five session, read, and command calls, plus the three activation lifecycle calls:
@@ -174,15 +176,15 @@ The portable `src/` modules avoid Cloudflare imports and ambient runtime types. 
 | Surface | Version source in this archive |
 | --- | --- |
 | `org-hats` | [`package.json`](package.json), `version` |
-| Authority interface | 3 |
-| Access envelope format | 1 |
-| Cloudflare runtime | [`packages/cloudflare/package.json`](packages/cloudflare/package.json), `version` (`cloudflare-v*` tags); operation schema 5 |
+| Authority interface | [`AUTHORITY_INTERFACE_VERSION`](src/contract.ts) |
+| Access envelope format | [`ACCESS_ENVELOPE_VERSION`](src/contract.ts) |
+| Cloudflare runtime | [`packages/cloudflare/package.json`](packages/cloudflare/package.json), `version` (`cloudflare-v*` tags) |
+| Cloudflare storage schemas | [`ORGANIZATION_SCHEMA_VERSION`](packages/cloudflare/src/schema/organization.ts), [`OPERATION_SCHEMA_VERSION`](packages/cloudflare/src/schema/operation.ts) |
 
 Interface and envelope versions advance independently. See [v2 migration](docs/migration-v2.md), [v3 migration](docs/migration-v3.md), [v4 migration](docs/migration-v4.md), and [publishing](docs/publishing.md). The private NAS forge is canonical; Codeberg and GitHub are best-effort public release mirrors. Git tag immutability depends on repository governance; verify an exact commit (and its `dist/`) where supply-chain reproducibility matters.
 
-The [next patch's upgrade notes](docs/migration-v3.md#370--371) describe the
-access-verification hardening and ES2024 baseline. The Cloudflare package is
-versioned separately.
+For an existing 3.x integration, follow the [v4 upgrade notes](docs/migration-v4.md)
+before changing the pin. The Cloudflare package is versioned separately.
 
 ## Known gaps
 
