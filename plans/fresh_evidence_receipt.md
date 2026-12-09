@@ -116,26 +116,42 @@ command handler. Both producers mint one. Nothing is built yet.
   `drainOutbox` and `snapshotOf` already live, and inside
   `credentialFromAssertion` in the Cloudflare package — never on the
   interface a host calls.
-- **Both producers minting is now an open question**, not a decision. The
-  claim it rested on — that a receipt on the assertion alone leaves two
-  trust levels under one word — still holds. What changed is the price. The
-  assertion path earns a receipt cheaply: we are the relying party, the
-  credential's key is in our storage, the assertion signs a challenge we
-  minted, and verification is local with no network, already inside the
-  runtime. The provider code exchange cannot mint honestly unless the
-  runtime verifies the IdP's signed ID token itself — JWKS fetch, key
-  caching, issuer and audience checks, none of it in this tree — or performs
-  the exchange. That is OIDC machinery only and does not touch passkeys.
-  **Put to Quartermaster 2026-12-08** with four options; we lean on the
-  passkey path minting while the provider path stays `fresh-evidence` and is
-  documented as the weaker kind, with runtime ID-token verification recorded
-  as the condition for OIDC becoming a real path rather than a fallback.
-  Their stated direction is passkey-only with Google very distant.
+- **Both producers mint receipts**, the provider exchange as well as the
+  assertion, and both already satisfy the privilege rule because **both
+  verifiers are already inside this runtime**. The assertion path verifies a
+  signature over a challenge we minted, against a credential key in our own
+  storage, with no network.
+  [`packages/cloudflare/src/exchange.ts`](../packages/cloudflare/src/exchange.ts)
+  performs discovery, the authorization-code POST, JWKS with rotation
+  refetch and TTL clamping, and ID-token verification against a
+  caller-supplied nonce, where the client secret is sealed — its own header
+  records that discovery and JWKS live there and not in the host. So each
+  mint lands at the site that did the verifying, and `fresh` means one
+  thing.
+
+  Recorded because this was briefly reopened on a false premise: on
+  2026-12-08 this plan claimed runtime ID-token verification did not exist
+  here and put a four-option question to Quartermaster on that basis. They
+  corrected it from our own tree at `a2bc5f2`, having read `exchange.ts`
+  when we had not. The cost asymmetry was imaginary, so the original
+  decision stands unchanged rather than being re-decided. The lesson is the
+  repository's own: check the tree before describing it.
 - **`PrincipalEvidence.provider` is a plain string** carrying `webauthn` on
   one path and an IdP id on the other, through one struct into one
   authorization kind. The type cannot say which trust level a caller holds.
   That is how `fresh` came to name two things, and it is why the fix is a
   distinct kind rather than a field.
+- **The operation binding is not a guard on an org-scoped command.** The
+  roster commands this change exists for — `create-actor`, `update-actor`,
+  `appoint-administrator`, `unlink-principal`, `revoke-activation` — are
+  organization-coordinated and not operation-bound, so the engine passes no
+  `boundTo` and a receipt minted at any operation is accepted. Deliberate,
+  not an oversight: the receipt attests that the principal proved itself,
+  administrator standing is held at the organization rather than per
+  operation, and the envelope path already treats org-scoped acts this way.
+  The binding constrains operation-bound commands, where `wrong-binding` is
+  the refusal. Both halves carry a case. Raised by Quartermaster, whose
+  question found the gap — the original suite only tested the bound half.
 - **Domain separation from the envelope is explicit.** The `Signer` is a
   general `sign`/`verify` over a payload string
   (`src/authority/internal.ts:77`) and the receipt reuses the envelope key,

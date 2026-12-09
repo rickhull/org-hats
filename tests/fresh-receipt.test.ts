@@ -200,6 +200,22 @@ test("a receipt's principal cannot be swapped after signing", async () => {
   assert.equal(failureOf(result).kind, "invalid-signature");
 });
 
+test("an org-scoped command accepts a receipt minted at any operation", async () => {
+  const { engine, signer } = await setup();
+  // The roster commands at the centre of this — create-actor, update-actor,
+  // appoint-administrator, unlink-principal, revoke-activation — are
+  // organization-coordinated and not operation-bound, so the engine passes
+  // no `boundTo` and the receipt's operation is deliberately not a guard.
+  //
+  // That is the right answer rather than an oversight: the receipt attests
+  // that this principal proved itself, administrator standing is held at the
+  // organization rather than per operation, and the envelope path already
+  // treats org-scoped acts the same way. The operation binding constrains
+  // operation-bound commands, which the next case covers.
+  const elsewhere = await mint(signer, { operationId: OTHER_OP });
+  okOf(await engine.runtime.command(rename(elsewhere, "receipt-org-scoped", "Elsewhere")));
+});
+
 test("a receipt minted for one operation does not authorize a command in another", async () => {
   const { engine, signer } = await setup();
   const elsewhere = await mint(signer, { operationId: OTHER_OP });
