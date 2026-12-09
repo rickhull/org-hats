@@ -426,7 +426,7 @@ export type CredentialFromAssertionResult =
       readonly ok: true;
       /** A fresh-evidence receipt, present when the authenticator
        * user-verified the person — the step-up proof, minted by the verifier
-       * (plans/fresh_evidence_receipt.md).
+       * (specs/passkeys.md W10).
        *
        * Absent for a presence-only assertion, which is a login and not a
        * step-up. The absence denies nothing by itself: the envelope beside it
@@ -609,7 +609,7 @@ export const credentialFromAssertion = async (
   // verification as `"preferred"`, so demanding it here would lock out an
   // authenticator that cannot do it — but only a verified one mints a
   // receipt: a step-up that proves presence alone is not a step-up
-  // (plans/fresh_evidence_receipt.md).
+  // (specs/passkeys.md W10).
   const evidence = {
     provider: "webauthn",
     subject: input.credentialId,

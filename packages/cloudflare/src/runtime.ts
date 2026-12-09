@@ -235,7 +235,7 @@ export type EvidenceFromProviderCodeOutcome =
  * a receipt for it. This runtime performed the discovery, the
  * authorization-code POST, the JWKS fetch, and the ID-token verification, so
  * it is the verifier here and minting is its privilege to exercise
- * (plans/fresh_evidence_receipt.md). The portable seam is untouched; this is
+ * (specs/authority.md A18). The portable seam is untouched; this is
  * runtime surface. */
 export const evidenceFromProviderCode = async (
   env: Env,
@@ -405,7 +405,7 @@ export const FRESH_RECEIPT_LIFETIME_SECONDS = 300;
  * while the minter is the verifier; a mint a host could reach would sign
  * host-asserted evidence into an issuer signature — a receipt-minting
  * oracle, strictly worse than the `fresh-evidence` it replaces because the
- * output looks authoritative (plans/fresh_evidence_receipt.md). So it is
+ * output looks authoritative (specs/authority.md A18). So it is
  * exported from this module for its two callers — the WebAuthn assertion and
  * the provider exchange, the two sites that verify — and is never re-exported
  * from the package index or hung on the Worker's binding surface.

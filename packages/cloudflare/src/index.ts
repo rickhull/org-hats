@@ -25,7 +25,7 @@ import type { Env } from "./env";
 // `mintFreshReceipt` is deliberately not imported here. The mint is a
 // privilege of a verifier, and this file is the host-facing binding surface:
 // a mint reachable from it would sign host-asserted evidence into an issuer
-// signature (plans/fresh_evidence_receipt.md).
+// signature (specs/authority.md A18).
 import {
   evidenceFromProviderCode,
   organizationDirectory,

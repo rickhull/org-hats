@@ -313,12 +313,18 @@ so a caller cannot rewrite them while the signature is being checked. In the
 deployed runtime the spent id is durable, held at the organization the
 signed claims name, and survives the export → wipe → restore drill.
 
+The receipt is a new authorization kind, so it is an interface-version
+change: a runtime that speaks version 4 refuses the command as
+`wrong-interface-version` rather than reading a receipt as an envelope. The
+receipt's format marker is distinct from the envelope's; both are signed with
+the same key, so the marker is what keeps each out of the other's verifier.
+
 *Held by:* `receiptGate` in the portable organization coordinator and the
 receipt gate in the Cloudflare runtime's authorization path;
 `tests/fresh-receipt.test.ts` and
 `packages/cloudflare/test/receipt-verifier.test.ts`, every refusal proven by
-removing its own control; the spent-receipt table in organization storage
-with its restore-matrix case.
+removing its own control; the version-4 refusal and the format-marker pair;
+the spent-receipt table in organization storage with its restore-matrix case.
 *If it breaks:* a receipt replays, outlives its window, crosses operations,
 or authorizes a principal its signature never covered — and "fresh" stops
 meaning that the issuer verified this principal just now.

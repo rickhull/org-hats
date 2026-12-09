@@ -1,4 +1,4 @@
-// The fresh-evidence receipt seam (plans/fresh_evidence_receipt.md).
+// The fresh-evidence receipt seam (specs/authority.md A18).
 //
 // The positive case came first and was proven red before `receiptGate`
 // existed: while nothing verified a receipt the runtime refused every one,

@@ -138,7 +138,7 @@ export const createOrganizationCoordinator = (deps: OrganizationDeps): Organizat
   // forgets which receipts were spent, which is bounded by `exp`: a receipt
   // captured inside its own lifetime could be replayed once across a restore.
   // Stated rather than hidden; the deployed runtime holds this in a table
-  // (plans/fresh_evidence_receipt.md).
+  // (specs/authority.md A18).
   const spentReceipts = new Map<string, number>();
 
   /** The one receipt gate, mirroring `envelopeGate`: format and shape, then

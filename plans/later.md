@@ -20,3 +20,13 @@ discarded without implementation.
   synthetic or approved non-identifying evidence; private source material
   stays in the consumer's repository. A new authored fixture alone does not
   complete this work.
+
+- **Refuse host-asserted fresh evidence** — from the retired fresh-evidence
+  receipt topic. The `fresh-evidence` authorization kind still resolves
+  host-asserted `PrincipalEvidence` that nothing proves, so a host reaching
+  the authority can authorize a fresh-mode command with no ceremony; the
+  signed, single-use receipt is the replacement (`specs/authority.md` A18).
+  Refusing the old kind is a non-additive interface change, so it waits for
+  the next authority-interface break and Quartermaster's re-review. Done when
+  `isFreshAuthorization` no longer accepts the unproven kind and a command
+  presenting it is refused, proven red before the change.

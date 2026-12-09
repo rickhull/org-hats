@@ -157,7 +157,7 @@ export interface AuthorityContext {
  * two fresh kinds: nothing in it is proven, because authority resolves the
  * principal link behind `(provider, subject)` and never checks that a
  * ceremony happened. A receipt is what the fresh-mode commands are moving
- * to (plans/fresh_evidence_receipt.md); until both producers mint one,
+ * to (specs/authority.md A18); until both producers mint one,
  * "fresh" names two different trust levels and only this comment says so. */
 export type CommandAuthorization = {
     readonly kind: "access-envelope";

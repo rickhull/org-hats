@@ -164,7 +164,10 @@ A verified assertion returns a fresh-evidence receipt when, and only when,
 the authenticator set its user-verification flag. A presence-only assertion
 still issues a session and mints nothing: a step-up that proves presence
 alone is not a step-up. The mint applies the admission check issuance
-applies, so a disabled actor cannot step up. Absence of a receipt is not an
+applies, so a disabled actor cannot step up. The mint is the verifier's
+alone: only the runtime that verified the principal signs a receipt, and no
+host-facing method reaches it — a mint a host could call would sign a
+principal the authority never checked. Absence of a receipt is not an
 authorization answer — the command refuses a fresh-mode act presented
 without one.
 

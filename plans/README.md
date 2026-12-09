@@ -20,5 +20,4 @@ inventory. History stays in Git.
 
 | Topic | What it owns | Disposition |
 | --- | --- | --- |
-| [`fresh_evidence_receipt.md`](fresh_evidence_receipt.md) | Signed single-use fresh-evidence receipts, the interface-5 bump, and the `userVerified` demand | Portable verifier, both producers, and the Cloudflare verifier landed 2026-12-08; the bump, the seam doc, and the `v5.0.0` tag owed |
 | [`snapshot_cache.md`](snapshot_cache.md) | Trigger-backed, model-scoped operation snapshot cache; design and performance evidence | Deferred until consumer scale or measured latency warrants it; queued in later |

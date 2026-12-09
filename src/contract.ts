@@ -348,7 +348,7 @@ export interface SignedAccessEnvelope {
 // so a host that can reach the authority can authorize any fresh-mode
 // command for any linked subject. The receipt moves that claim from the
 // host's assertion to the issuer's signature
-// (plans/fresh_evidence_receipt.md).
+// (specs/authority.md A18).
 //
 // Its format marker is distinct from the envelope's and the claims carry no
 // reach, so neither verifier can be fed the other's payload: an envelope

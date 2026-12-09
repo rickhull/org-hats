@@ -56,7 +56,7 @@ export type { VerificationKeyMaterial } from "../contract.js";
  * issuer verified this principal just now, which holds only when the minter
  * is the verifier; a mint reachable by a host would be a receipt-minting
  * oracle, signing host assertions into issuer signatures
- * (plans/fresh_evidence_receipt.md). It sits beside `runtime` with
+ * (specs/authority.md A18). It sits beside `runtime` with
  * `drainOutbox` and `snapshotOf` — affordances of the in-memory adapter,
  * which is a reference and a test seam rather than a host boundary. In the
  * Cloudflare runtime the equivalent is module-private and called only by the

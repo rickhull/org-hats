@@ -39,5 +39,5 @@ export { ACCESS_ENVELOPE_FORMAT, ACCESS_ENVELOPE_VERSION, actorId, canonicalJson
 // mints or verifies one. A second runtime implements the same normative
 // interface, so the marker and the parser are shared rather than restated —
 // the format marker is the only thing keeping a receipt and an envelope out
-// of each other's verifier (plans/fresh_evidence_receipt.md).
+// of each other's verifier (specs/authority.md A18).
 FRESH_RECEIPT_FORMAT, FRESH_RECEIPT_VERSION, isFailed, operationId, organizationId, parseFreshReceipt, siteId, teamId, } from "../contract.js";

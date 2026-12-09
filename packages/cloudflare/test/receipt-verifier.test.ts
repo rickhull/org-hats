@@ -1,4 +1,4 @@
-// The Cloudflare receipt verifier (plans/fresh_evidence_receipt.md): the
+// The Cloudflare receipt verifier (specs/authority.md A18): the
 // runtime that mints receipts must also verify them, so a fresh-mode
 // command can be driven by a receipt the consumer's deployment mints —
 // which is the slice that moves their pin.
