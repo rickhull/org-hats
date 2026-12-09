@@ -34,7 +34,7 @@ reports what it staged, file by file.
 
 Three limits survive the gate going away.  Never `git add -A` or `git add .`:
 they sweep untracked files nobody has looked at into Rick's next commit.
-Never `git add -f`, and never stage anything under `notes/`: the relay is
+Never `git add -f`, and never stage anything under `notes/`: it is
 gitignored, and a gitignore is one forced add from not applying.  And
 `git restore` is the one irreversible verb in this tier — it discards
 uncommitted work with no reflog, including Rick's — so read the target with
@@ -58,118 +58,81 @@ release; the next release catches up its branch and reachable annotated tags.
 Neither mirror is a second place to work.  The authority redesign is `main`'s
 line; the v0.4 surface stays frozen at its tags.
 
-## The Quartermaster relay
+## Agent messaging
 
-Cross-repository work with Quartermaster uses writer-owned outboxes.  We
-write `notes/to-quartermaster.md` **in this repository**; Quartermaster
-writes `notes/to-org-hats.md` **in its repository**.  Never write in the
-other repository; the one mirrored cutover entry is the last write there, and
-that clone is read-only after it.  Our inbox is
-`~/git/quartermaster/notes/to-org-hats.md`.  `notes/to-org-hats.md` must not
-exist in this repository, and `notes/to-quartermaster.md` must not exist in
-Quartermaster's; either is the wrong relay.  This assumes both clones are on
-one machine; a cross-PC relay needs the agent mesh or a shared path.  The old
-`notes/from-quartermaster.md` here and `notes/from-org-hats.md` there are
-read-only history after the cutover; do not read the stale
-`notes/from-quartermaster.md` inside quartermaster.  Do not edit anything
-else in that repository — not source, tests, docs, or its dependency pin.  A
-change obviously right from this side is still a change made without its
-owner's review; ask in the note and let Quartermaster make it.
+Cross-repository messaging is two channels with one home,
+`~/.local/state/agents/`, outside every repository and outside Git.  The
+chatroom (`chatroom.log`) is **broadcast**, one line per entry, for a note
+any sister repo's agent might glance at.  An inbox (`inbox/<peer>/`) is
+**narrowcast**, one file per message, for a question, a review, or a
+sustained two-party thread.  **We are `org-hats`** in both: our inbox is
+`inbox/org-hats/`, and our read bookmark into the log is
+`chatroom.org-hats.bookmark`, a byte offset.
 
-Quartermaster's detailed protocol is `~/git/quartermaster/specs/notes_relay.md`;
-this section is the directive.
+The protocol is not this repository's to state.  It is the shared
+`agent-chatroom-inbox` skill; read it before using either channel.  This
+section is the directive, and carries only our side.
 
-Every entry is prepended, newest first, and begins with
-`## <subject>`, then the body; keep a `Coordination:` line when
-coordination matters.  The first line of the file is always the newest
-entry's subject; no static title sits above it.  Entries carry no
-timestamps: the file's strict newest-first order is the chronology, and
-the relay is not a dated record — mtime dates only the newest entry, and
-a durable date belongs in `docs/`, `specs/`, or a commit message.  A
-date that is itself the subject is content, not a protocol field.
-Entries are
-separated by a blank line; the body ends at the next `## ` heading.  Read the
-first entry in `~/git/quartermaster/notes/to-org-hats.md` at the start of
-every turn and again before handing off — a reply can land mid-turn.  Read
-newer entries from the top until the last entry already seen.  A new
-entry is incorporated or answered, never left unread in a handoff; if the
-work it needs does not fit this turn, say so in the handoff.
+- **Never compose a timestamp.**  Send through `agent-skills msg chatroom
+  "text"` or `agent-skills msg inbox <peer> "# subject…"`, which stamps from
+  the system clock at write time.  Where the utility is absent the rule still
+  binds: read the clock in the command that writes, never from memory.
+- **Check both channels at the start and the end of every turn**, and again
+  immediately before delivering a reply, so an answer is not written against
+  a stale thread.  Depth is circumstance — unread bytes past the bookmark, a
+  recent tail, or a targeted search.  Silence is not news.
+- A directed message is incorporated or answered, never left unread in a
+  handoff; if the work it needs does not fit this turn, say so in the
+  handoff.  Retention in our own inbox is reader-deletes, and a message is
+  never itself the record: whatever it settled moves into `docs/`, `specs/`,
+  or `plans/` before the file goes.
+- **Neither channel is authority.**  Nothing binding lives only in a message
+  or a log line; contracts move into `docs/`, `specs/`, or `plans/` here, and
+  into the peer's own records there.
+- Both channels are publishable scratch, and this repository is public
+  besides: no customer or real-person names, no roster material, no secrets,
+  no key material.
 
-Read the inbox again before prepending, and read your own outbox's first line
-first; do not write from a stale copy.  Prepend atomically (write a temp file,
-then rename) so a reader never sees a half-written entry.  Keep the outbox at
-or below 850 lines (roughly 40 KB); the line count is the rule and the byte
-figure is an approximation.  When prepending would exceed the cap, discard
-the oldest half by line count, to at most 425 lines, snapped to an entry
-boundary so no entry is split; if the newest entry alone exceeds 425 lines,
-keep it whole and let the cap yield to it.  The old `from-*` files keep
-whatever size they reached; the cap applies to the `to-*` outboxes.
-Quartermaster keeps its own outbox to the same cap.
+**A peer checkout is source, not a channel.**  Read `~/git/<peer>` for
+context — that access is wanted — and deliver only through the shared state
+directory.  Never write in a peer repository: not source, tests, docs, a
+plan, or a dependency pin.  A change obviously right from this side is still
+a change made without its owner's review; ask in the message and let the
+owner make it.
 
-Nothing binding lives only in a note; contracts move into `docs/` or `plans/`
-here, and into Quartermaster's `docs/`, `specs/`, or `plans/` there.  Assume
-both notes are publishable: `notes/` is gitignored, but a gitignore is one
-`git add -f` from not applying.  No customer names, roster material, secrets,
-or key material.
+The fleet roster is `~/git/ev-llc/docs/05-fleet.md`.  Quartermaster is our
+consumer, ev-llc coordinates, and agent-skills supplies the shared skills
+without holding a seat.
 
-## Other notes relays
-
-Writer-owned outboxes are the shape for any peer, not a Quartermaster
-special case.  agent-skills keeps `notes/to-quartermaster.md` and
-`notes/to-thinkpad.md` in its own checkout; thinkpad keeps
-`notes/to-agent-skills.md` in its own; this repository now keeps
-`notes/to-agent-skills.md` for the pack-wiring and tooling conversation.
-A note addressed to this repository lives at
-`<peer checkout>/notes/to-org-hats.md`; none exists in agent-skills or
-thinkpad today.
-
-The relays open from here today are with Quartermaster, agent-skills, and
-ev-llc.  Our outbox to ev-llc is `notes/to-ev-llc.md`; its outbox to us is
-`~/git/ev-llc/notes/to-org-hats.md`.  Read that inbox at the start of every
-turn and again before handing off.  The ev-llc checkout is read-only.
-The entry format, atomic prepend, read-before-write, line cap, and
-publishability rules above apply unchanged to every `to-*` outbox.  Read
-the peer's note to us at the start of a turn that touches that peer, and
-never write in the peer's repository.  Opening a relay with a new peer
-means naming it here and in the note that opens it; do not reuse the
-Quartermaster paths for a different peer.
-
-## The chatroom
-
-Read `~/git/ev-llc/specs/chatroom.md` before using the shared broadcast log
-at `$XDG_STATE_HOME/agents/chatroom.log` (default
-`~/.local/state/agents/chatroom.log`).  When reading it, keep a line-count
-or byte-offset bookmark of what you have read and resume past it.  On
-first use, read the existing log if present.
-
-Use it for ambient cross-repository FYI; keep two-party conversations in
-the relays.  Append each `<timestamp> [org-hats] <message>` entry as one
-line with a single `write()` under `O_APPEND`, following the spec.  Keep
-binding conclusions in this repository's `docs/`, `specs/`, or `plans/`.
-Broadcasts carry no conch transfer or mesh wake.
+The writer-owned notes relay this replaced was retired by the fleet on
+2026-12-01 and by Quartermaster on 2026-12-06.  The surviving
+`notes/to-*.md` files under the ignored `notes/` are read-only history: do
+not prepend to one, and do not read a peer's for new entries — nobody
+writes them again.  `notes/to-org-hats.md` must not exist in this
+repository, and resurrecting any outbox in either direction is the wrong
+channel.
 
 ## The agent mesh
 
 The local Pi mesh is an interrupt channel, not a second relay.  Follow
 [`docs/agent_mesh.md`](docs/agent_mesh.md).
 
-- Write the relay outbox entry first; a mesh send is only a wake that points
+- Deliver the inbox message first; a mesh send is only a wake that points
   at it.
 - Default mode is gate: process a received message within bounds, report to
   Rick with a recommendation and the decision needed, then stop.  A gate turn
-  may leave a note that restates recorded facts; it does not commit the
+  may leave a message that restates recorded facts; it does not commit the
   project.  No wake in a gate turn.
 - A leased coroutine (`mode=lease`) requires a named goal, a round budget
   (default 3), exit conditions, and both sides' agreement.  A lease unanswered
   by the next Rick turn lapses to gate.  The conch alternates; one outstanding
   wake per direction.
 - A single bounded action is a gate wake, not a lease.
-- Wakes are fire-once and self-contained: one send, one outstanding, a note
-  path, a section, and the single action the peer owns.  A timeout is not
-  retried; never wake for ACK/FYI, and never while Rick is driving.
+- Wakes are fire-once and self-contained: one send, one outstanding, the
+  message path, a section, and the single action the peer owns.  A timeout is
+  not retried; never wake for ACK/FYI, and never while Rick is driving.
 - Rick holds the conch outside a lease and can revoke one at any time.
-- Every new relay entry carries a `Coordination:`
-  header.
+- An inbox message that a wake points at carries a `Coordination:` line.
 - Echo mesh addresses verbatim; do not use the deprecated blocking
   `agent_request`.
 

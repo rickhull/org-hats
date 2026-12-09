@@ -1,31 +1,32 @@
-# Agent mesh — notes, wakes, and the conch
+# Agent mesh — messages, wakes, and the conch
 
-*How the two agents coordinate over the local Pi mesh. The Quartermaster relay
-rules are in [`AGENTS.md`](../AGENTS.md); this document says when a mesh send
-is allowed and how a received message is handled. The relay notes are the
-durable record; the mesh is an interrupt channel. Each repository writes its
-own outbox and the peer's clone is read-only; entries are prepended, newest
-first.*
+*How two agents coordinate over the local Pi mesh. The messaging rules are in
+[`AGENTS.md`](../AGENTS.md); this document says when a mesh send is allowed
+and how a received message is handled. The inbox message is the durable
+record; the mesh is an interrupt channel. A message is delivered by creating
+a file in the peer's inbox under `~/.local/state/agents/`, and the peer's
+clone is read-only.*
 
 ## Two modes
 
 **Gate is the default.** On a received mesh message:
 
-1. Read the first entry of the peer's outbox. A wake without a note is not
-   actionable.
+1. Read the message it points at in `inbox/org-hats/`. A wake without a
+   message is not actionable.
 2. Do bounded processing — inspect state, run checks, diagnose, draft. Do not
-   commit, push, tag, or edit the other repository; it is read-only. The note
-   is a write in this repository's outbox.
+   commit, push, tag, or edit the other repository; it is read-only. The
+   reply is a new file in the peer's inbox.
 3. Report to Rick as a decision memo: what arrived, what it changes, what was
    verified, the options, the recommendation, and the decision needed.
-4. Stop. Do not wake the peer. A note reply is allowed when it restates what
+4. Stop. Do not wake the peer. A reply is allowed when it restates what
    the repository already records — an acceptance, a version, a pointer —
-   because the note is the record. A gate turn does **not** commit the
+   because the message is the record. A gate turn does **not** commit the
    project: accepting a runtime, moving a pin, adopting a protocol, or
    changing a release act is recorded as awaiting Rick with a recommendation.
 
-The note is the message; the wake is only the doorbell. Gate protects Rick's
-turn and prevents an inbound message from turning into an outbound cascade.
+The message is the content; the wake is only the doorbell. Gate protects
+Rick's turn and prevents an inbound message from turning into an outbound
+cascade.
 
 **A leased coroutine is explicit.** It is opened deliberately for a named
 goal, by Rick or with his prior consent:
@@ -91,7 +92,7 @@ deprecated blocking `agent_request`.
 ## Mode resolution
 
 1. Rick's instruction in the session.
-2. A live, accepted lease in the relay note.
+2. A live, accepted lease in the inbox message.
 3. Gate.
 
 A message carrying a lease is coroutine only if that lease is recorded and this
@@ -99,11 +100,12 @@ agent accepted it. A stale or unaccepted lease falls back to gate.
 
 ## Header and report
 
-Every new relay entry begins with a subject heading and carries a
-`Coordination:` line. Entries carry no timestamps:
+Every inbox message a wake points at opens with its `# <subject>` line and
+carries a `Coordination:` line. The delivering utility stamps the filename
+from the clock, so the body carries no timestamp:
 
 ```text
-## <subject>
+# <subject>
 Coordination: mode=gate; conch=rick; wake=none
 Coordination: mode=lease; conch=<peer>; rounds=1/3; wake=<section>
 ```
