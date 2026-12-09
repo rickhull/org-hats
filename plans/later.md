@@ -40,9 +40,12 @@ discarded without implementation.
   host-asserted `PrincipalEvidence` that nothing proves, so a host reaching
   the authority can authorize a fresh-mode command with no ceremony; the
   signed, single-use receipt is the replacement (`specs/authority.md` A18).
-  The warning and opt-in refusal switch are the bridge and shipped in
-  `cloudflare-v0.24.0`; the removal itself is deferred. Refusing the old kind is
-  a non-additive interface change, so it waits for
+  The warning and opt-in refusal switch are the bridge: shipped in
+  `cloudflare-v0.24.0` and deployable from `cloudflare-v0.25.1` via
+  `AUTHORITY_REFUSE_HOST_ASSERTED_FRESH_EVIDENCE`; Quartermaster will report
+  residual warnings from the local composition and the deployed watch. The
+  removal itself is deferred. Refusing the old kind is a non-additive
+  interface change, so it waits for
   the next authority-interface break and Quartermaster's re-review. Done when
   `isFreshAuthorization` no longer accepts the unproven kind and a command
   presenting it is refused, proven red before the change.
