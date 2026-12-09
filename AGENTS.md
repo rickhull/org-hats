@@ -199,7 +199,10 @@ keep no per-repository copies.
   cloudflare-import guard, the tests/examples typecheck, and the
   `node --test` suites; a single suite is `node --test tests/<file>.test.ts`.
   It fails closed when its required TypeScript tooling is absent; install
-  dependencies before invoking it.
+  dependencies before invoking it.  `pnpm check` does not typecheck
+  `packages/cloudflare`; a change there also needs `pnpm check:cloudflare`.
+  `pnpm verify` runs both plus `bin/check-dist`, so it applies to a clean
+  committed tree, not a pre-commit one.
   `pnpm typecheck` is a fast standalone source check; `bin/check`'s
   `tsconfig.tests` pass and `bin/check-dist`'s build already cover it, so it
   is a convenience, not a separate gate.  The full local gate is

@@ -20,4 +20,5 @@ inventory. History stays in Git.
 
 | Topic | What it owns | Disposition |
 | --- | --- | --- |
+| [`activation_evidence.md`](activation_evidence.md) | Replacing host-asserted evidence in the activation lifecycle; shape options and the consumer re-review | Decision owed: verified-evidence return vs. verifier-minted activation token; the exception is stated now |
 | [`snapshot_cache.md`](snapshot_cache.md) | Trigger-backed, model-scoped operation snapshot cache; design and performance evidence | Deferred until consumer scale or measured latency warrants it; queued in later |
