@@ -14,13 +14,20 @@ passes with it restored. No case was vacuous:
 
 | Control removed | Case that failed |
 | --- | --- |
-| single use (`spentReceipts.has`) | second presentation is refused |
+| mint: disabled actor | a disabled actor cannot step up |
+| single use (`spentReceipts.has`) | second presentation; and the minted receipt's replay |
 | expiry (`now >= claims.exp`) | an elapsed receipt is refused |
 | future-dated `iat` | a receipt dated in the future is refused |
 | receipt signature | a receipt's principal cannot be swapped after signing |
 | operation binding (`boundTo`) | one operation's receipt does not authorize another's command |
 | receipt format marker | the two signed formats are not interchangeable |
 | envelope format marker | the two signed formats are not interchangeable |
+
+A note on the proof harness, because it nearly produced a false result: the
+first version parsed `node --test` output without stripping ANSI colour and
+matched nothing, reporting a genuine control as unproven. It now aborts when
+it parses no cases at all, since a parser that silently matches nothing and
+a control that genuinely does not hold look identical in the output.
 
 The last two are the pair worth keeping: a receipt and an envelope are signed
 with the same key, so the format marker is the only thing between them and
@@ -31,6 +38,14 @@ What landed, precisely:
 - `FRESH_RECEIPT_FORMAT`/`_VERSION`, `FreshReceiptClaimsV1`,
   `SignedFreshReceipt`, `ParsedFreshReceipt`, and `parseFreshReceipt` in
   `src/contract.ts`.
+- The portable mint: `mintFreshReceipt` on the operation coordinator, beside
+  envelope issuance, exposed as an **engine sibling** rather than an
+  `AuthorityRuntime` method — a host receives only `runtime` and so cannot
+  mint. It applies the admission checks issuance applies, so a disabled
+  actor cannot step up, and copies the verifier's `amr` without
+  interpreting it. Lifetime is `freshReceiptLifetimeSeconds`, default 300:
+  a receipt authorizes one act, so its window is the step-up's rather than
+  a session's.
 - A third `CommandAuthorization` kind, `fresh-receipt`, carrying its receipt
   as `unknown` so the parser narrows it at the handler.
 - `receiptGate` in the organization coordinator: parse, signature, expiry,

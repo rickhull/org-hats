@@ -35,6 +35,13 @@ export const createInMemoryAuthority = async (config = {}) => {
     if (!Number.isInteger(lifetime) || lifetime <= 0) {
         throw new Error("envelopeLifetimeSeconds must be a positive whole number of seconds");
     }
+    // Five minutes: a receipt authorizes one act, so its window is the
+    // step-up's and not a session's. Short enough that a captured receipt is
+    // rarely still live, long enough for a person to finish a form.
+    const receiptLifetime = config.freshReceiptLifetimeSeconds ?? 300;
+    if (!Number.isInteger(receiptLifetime) || receiptLifetime <= 0) {
+        throw new Error("freshReceiptLifetimeSeconds must be a positive whole number of seconds");
+    }
     const activationLifetime = config.activationLifetimeSeconds ?? 86_400;
     const activationSecret = config.activationSecret ?? randomActivationSecret;
     const configureActions = config.configureActions ?? ["configure"];
@@ -146,6 +153,7 @@ export const createInMemoryAuthority = async (config = {}) => {
         signer,
         nextId,
         lifetime,
+        receiptLifetime,
         configureActions,
         snapshotOf,
     });
@@ -273,6 +281,15 @@ export const createInMemoryAuthority = async (config = {}) => {
     };
     return {
         runtime,
+        mintFreshReceipt: async (input) => {
+            const wrongVersion = checkVersion(input.interfaceVersion);
+            if (wrongVersion !== undefined)
+                return failed(wrongVersion);
+            return operations.mintFreshReceipt({
+                operationId: input.operationId,
+                evidence: input.evidence,
+            });
+        },
         verificationKey: async () => ({
             keyId: signer.keyId,
             algorithm: signer.algorithm,

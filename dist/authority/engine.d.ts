@@ -1,8 +1,8 @@
-import { type ActorId, type OperationId, type OrganizationId, type VerificationKeyMaterial } from "../contract.js";
+import { type ActorId, type AuthorityInterfaceVersion, type OperationId, type OrganizationId, type SignedFreshReceipt, type Unbranded, type VerificationKeyMaterial } from "../contract.js";
 import type { Snapshot } from "../model.js";
 import { type Clock, type Signer } from "./internal.js";
 import type { WorldFixture } from "./world.js";
-import type { AuthorityRuntime } from "./types.js";
+import type { AuthorityRuntime, PrincipalEvidence, Failed } from "./types.js";
 export type SignerLike = Signer;
 export type ClockLike = Clock;
 /** Administration is declared policy, never a hardcoded role title. The
@@ -31,6 +31,8 @@ export interface InMemoryAuthorityConfig {
      * rotation is the Cloudflare runtime's concern (T6.4). */
     readonly signer?: SignerLike;
     readonly envelopeLifetimeSeconds?: number;
+    /** How long a minted fresh receipt stands. Defaults to 300 seconds. */
+    readonly freshReceiptLifetimeSeconds?: number;
     /** Defaults to 24 hours. */
     readonly activationLifetimeSeconds?: number;
     /** Test seam; production defaults to 128 cryptographic random bits. */
@@ -46,8 +48,30 @@ export interface InMemoryAuthorityConfig {
     readonly transportFailures?: number;
 }
 export type { VerificationKeyMaterial } from "../contract.js";
+/** What a verifier states when it mints: the operation it verified at, the
+ * principal evidence it *itself* proved, and the authentication facts that
+ * proof established.
+ *
+ * This is not on `AuthorityRuntime` and must not be. A receipt means the
+ * issuer verified this principal just now, which holds only when the minter
+ * is the verifier; a mint reachable by a host would be a receipt-minting
+ * oracle, signing host assertions into issuer signatures
+ * (plans/fresh_evidence_receipt.md). It sits beside `runtime` with
+ * `drainOutbox` and `snapshotOf` — affordances of the in-memory adapter,
+ * which is a reference and a test seam rather than a host boundary. In the
+ * Cloudflare runtime the equivalent is module-private and called only by the
+ * two sites that verify: the WebAuthn assertion and the provider exchange. */
+export interface MintFreshReceiptInput {
+    readonly interfaceVersion: AuthorityInterfaceVersion;
+    readonly operationId: Unbranded<OperationId>;
+    readonly evidence: PrincipalEvidence;
+}
 export interface InMemoryAuthorityHandle {
     readonly runtime: AuthorityRuntime;
+    /** Mint a single-use fresh-evidence receipt for a principal this caller
+     * has verified. See `MintFreshReceiptInput` for why this is not a runtime
+     * method. */
+    mintFreshReceipt(input: MintFreshReceiptInput): Promise<SignedFreshReceipt | Failed>;
     /** The public verification key to distribute to verifiers before issuance. */
     verificationKey(): Promise<VerificationKeyMaterial>;
     /** Deliver pending outbox messages (retries included); returns delivered count. */

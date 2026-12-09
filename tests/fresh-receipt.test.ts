@@ -47,6 +47,7 @@ const OTHER_ORG = organizationId("org-receipt-other");
 const ADMIN = actorId("actor-receipt-admin");
 const PLAIN = actorId("actor-receipt-plain");
 const TARGET = actorId("actor-receipt-target");
+const DISABLED = actorId("actor-receipt-disabled");
 const OP = operationId("op-receipt");
 const OTHER_OP = operationId("op-receipt-other");
 const SITE = siteId("site-receipt");
@@ -73,6 +74,7 @@ const fixture: TwinFixture = {
       { organizationId: ORG, actorId: ADMIN },
       { organizationId: ORG, actorId: PLAIN },
       { organizationId: ORG, actorId: TARGET },
+      { organizationId: ORG, actorId: DISABLED, disabled: true },
     ],
     sites: [{ siteId: SITE, operationId: OP, aliases: [] }],
     teams: [{ teamId: TEAM, siteId: SITE, organizationId: ORG }],
@@ -103,6 +105,7 @@ const setup = async (): Promise<{
     fixtures: [fixture],
     principalLinks: [
       { provider: "idp", subject: "receipt-admin", organizationId: ORG, actorId: ADMIN },
+      { provider: "idp", subject: "receipt-disabled", organizationId: ORG, actorId: DISABLED },
     ],
     orgAdmins: { [ORG]: [ADMIN] },
   });
@@ -159,6 +162,42 @@ test("a valid fresh receipt authorizes a fresh-mode command", async () => {
   assert.ok(!("failure" in roster), "the admin can read the roster back");
   const renamed = roster.actors.find((entry) => entry.actorId === TARGET);
   assert.equal(renamed?.displayName, "Renamed", "the receipt-authorized write landed");
+});
+
+test("the engine mints a receipt a fresh-mode command accepts", async () => {
+  const { engine } = await setup();
+  // The mint is an engine sibling, never a runtime method: a host receives
+  // only `runtime`, so it cannot mint. Here the adapter is the verifier.
+  const minted = await engine.mintFreshReceipt({
+    interfaceVersion: AUTHORITY_INTERFACE_VERSION,
+    operationId: OP,
+    evidence: { ...ADMIN_EVIDENCE, amr: ["webauthn", "uv"], authTime: NOW },
+  });
+  assert.ok(!("failure" in minted), `mint failed: ${JSON.stringify(minted)}`);
+  assert.equal(minted.format, FRESH_RECEIPT_FORMAT);
+  assert.equal(minted.claims.principal.actorId, ADMIN, "bound to the verified principal");
+  assert.equal(minted.claims.operationId, OP);
+  assert.deepEqual(minted.claims.amr, ["webauthn", "uv"], "the verifier's facts travel");
+  assert.ok(minted.claims.exp > minted.claims.iat, "bounded in age");
+
+  okOf(await engine.runtime.command(rename(minted, "receipt-minted", "Minted")));
+  // Single use holds for a minted receipt too, not only a hand-built one.
+  const replay = await engine.runtime.command(rename(minted, "receipt-minted-2", "Again"));
+  assert.equal(failureOf(replay).kind, "unauthenticated");
+});
+
+test("a disabled actor cannot step up: the mint refuses", async () => {
+  const { engine } = await setup();
+  // The mint applies the admission checks issuance applies, so offboarding
+  // closes the step-up path too. Without this a disabled administrator
+  // could still be handed a signed receipt and spend it on a roster write.
+  const refused = await engine.mintFreshReceipt({
+    interfaceVersion: AUTHORITY_INTERFACE_VERSION,
+    operationId: OP,
+    evidence: { provider: "idp", subject: "receipt-disabled" },
+  });
+  assert.ok("failure" in refused, "a disabled actor was minted a receipt");
+  assert.equal(refused.failure.kind, "not-admitted");
 });
 
 test("a receipt is spent once: the second presentation is refused", async () => {

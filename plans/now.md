@@ -1,13 +1,14 @@
 # Now — small actionable items
 
-- [ ] Mint receipts at both verifying sites — the engine's sibling mint,
-      then `credentialFromAssertion` demanding `userVerified` and surfacing
-      it in `amr`, then `evidenceFromProviderCode` in
+- [ ] Mint receipts at the two Cloudflare verifying sites —
+      `credentialFromAssertion`, demanding `userVerified` and surfacing it in
+      `amr`, and `evidenceFromProviderCode` in
       `packages/cloudflare/src/exchange.ts`, which already verifies the ID
-      token. From [`fresh_evidence_receipt.md`](fresh_evidence_receipt.md);
-      done when each verifying site yields a receipt a fresh-mode command
-      accepts, an assertion without `userVerified` mints nothing, and
-      `docs/consumer-passkey.md` stops deferring the `amr` value.
+      token. The portable mint landed 2026-12-08. From
+      [`fresh_evidence_receipt.md`](fresh_evidence_receipt.md); done when each
+      site yields a receipt a fresh-mode command accepts, an assertion
+      without `userVerified` mints nothing, and `docs/consumer-passkey.md`
+      stops deferring the `amr` value.
 - [ ] Verify receipts in the Cloudflare runtime, which today refuses the
       kind by name. From
       [`fresh_evidence_receipt.md`](fresh_evidence_receipt.md); done when the

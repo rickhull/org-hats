@@ -11,7 +11,7 @@
 // the actor exists and is not disabled. The reference world shares one
 // process; the deployed shape projects those facts into the operation
 // instead (docs/authority_redesign.md § State ownership).
-import { ACCESS_ENVELOPE_FORMAT, ACCESS_ENVELOPE_VERSION, actorId, asJson, canonicalJson, parseAccessEnvelope, isFailed, operationId, organizationId, siteId, teamId, } from "../contract.js";
+import { ACCESS_ENVELOPE_FORMAT, ACCESS_ENVELOPE_VERSION, actorId, asJson, AUTHORITY_INTERFACE_VERSION, canonicalJson, FRESH_RECEIPT_FORMAT, FRESH_RECEIPT_VERSION, parseAccessEnvelope, isFailed, operationId, organizationId, siteId, teamId, } from "../contract.js";
 import { applyParticipationEvent, firstByRank, wearableGrants, } from "../model.js";
 import { actionsOf } from "../policy.js";
 import { isFreshAuthorization, sha256Hex } from "./internal.js";
@@ -20,7 +20,7 @@ import { checkClaim, commitClaim, principalKey, revokeParticipation, revokeRefre
 import { fail, ok } from "./result.js";
 import { displayLabelFailure, identifierFailure } from "./validation.js";
 export const createOperationCoordinator = (deps) => {
-    const { orgs, ops, principalLinks, outbox, clock, signer, nextId, lifetime, configureActions, snapshotOf } = deps;
+    const { orgs, ops, principalLinks, outbox, clock, signer, nextId, lifetime, receiptLifetime, configureActions, snapshotOf, } = deps;
     // --- issuance -----------------------------------------------------------------------
     const buildEnvelope = (op, organizationId, actorId, auth) => {
         const org = orgs.get(organizationId);
@@ -82,6 +82,47 @@ export const createOperationCoordinator = (deps) => {
         }
         const result = await issue(op, link.organizationId, link.actorId, authenticationFactsOf(input.evidence));
         return isFailed(result) ? { failure: result.failure } : result;
+    };
+    /** The receipt mint. The caller is the verifier — the WebAuthn assertion
+     * or the provider exchange — and states which principal it proved. The
+     * same admission checks issuance applies run here, so a receipt is never
+     * minted for an actor who could not be issued an envelope: a disabled
+     * actor cannot step up. */
+    const mintFreshReceipt = async (input) => {
+        const op = ops.get(operationId(input.operationId));
+        if (op === undefined)
+            return { failure: { kind: "wrong-binding", detail: "unknown operation" } };
+        const link = principalLinks.get(principalKey(input.evidence.provider, input.evidence.subject));
+        if (link === undefined) {
+            return { failure: { kind: "unauthenticated", detail: "no principal link for this evidence" } };
+        }
+        const org = orgs.get(link.organizationId);
+        const actor = org?.actors.find((a) => a.actorId === link.actorId);
+        if (org === undefined || actor === undefined)
+            return { failure: { kind: "unauthenticated" } };
+        if (actor.disabled)
+            return { failure: { kind: "not-admitted", detail: "actor disabled" } };
+        const iat = clock.now();
+        const claims = {
+            v: FRESH_RECEIPT_VERSION,
+            interfaceVersion: AUTHORITY_INTERFACE_VERSION,
+            operationId: op.operationId,
+            principal: { organizationId: link.organizationId, actorId: link.actorId },
+            jti: `fr-${nextId()}`,
+            iat,
+            exp: iat + receiptLifetime,
+            // The verifier's own facts, copied and never interpreted — the same
+            // rule the envelope claims follow. A step-up consumer reads these to
+            // tell presence from verification.
+            ...(input.evidence.amr !== undefined ? { amr: [...input.evidence.amr] } : {}),
+        };
+        return {
+            format: FRESH_RECEIPT_FORMAT,
+            v: FRESH_RECEIPT_VERSION,
+            keyId: signer.keyId,
+            claims,
+            signature: await signer.sign(canonicalJson(asJson(claims))),
+        };
     };
     const refresh = async (input) => {
         const op = ops.get(operationId(input.operationId));
@@ -609,6 +650,7 @@ export const createOperationCoordinator = (deps) => {
     };
     return {
         accessFromEvidence,
+        mintFreshReceipt,
         refresh,
         context,
         requestAccess,

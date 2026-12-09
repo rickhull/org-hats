@@ -22,6 +22,8 @@ import {
   type Failure,
   type OperationId,
   type OrganizationId,
+  type SignedFreshReceipt,
+  type Unbranded,
   type VerificationKeyMaterial,
 } from "../contract.ts";
 import type { Snapshot } from "../model.ts";
@@ -54,6 +56,7 @@ import type {
   AuthorityRuntime,
   CommandResult,
   ContextRequest,
+  PrincipalEvidence,
   RosterRead,
   RosterRequest,
   Failed,
@@ -91,6 +94,8 @@ export interface InMemoryAuthorityConfig {
    * rotation is the Cloudflare runtime's concern (T6.4). */
   readonly signer?: SignerLike;
   readonly envelopeLifetimeSeconds?: number;
+  /** How long a minted fresh receipt stands. Defaults to 300 seconds. */
+  readonly freshReceiptLifetimeSeconds?: number;
   /** Defaults to 24 hours. */
   readonly activationLifetimeSeconds?: number;
   /** Test seam; production defaults to 128 cryptographic random bits. */
@@ -110,8 +115,31 @@ export interface InMemoryAuthorityConfig {
 
 export type { VerificationKeyMaterial } from "../contract.ts";
 
+/** What a verifier states when it mints: the operation it verified at, the
+ * principal evidence it *itself* proved, and the authentication facts that
+ * proof established.
+ *
+ * This is not on `AuthorityRuntime` and must not be. A receipt means the
+ * issuer verified this principal just now, which holds only when the minter
+ * is the verifier; a mint reachable by a host would be a receipt-minting
+ * oracle, signing host assertions into issuer signatures
+ * (plans/fresh_evidence_receipt.md). It sits beside `runtime` with
+ * `drainOutbox` and `snapshotOf` — affordances of the in-memory adapter,
+ * which is a reference and a test seam rather than a host boundary. In the
+ * Cloudflare runtime the equivalent is module-private and called only by the
+ * two sites that verify: the WebAuthn assertion and the provider exchange. */
+export interface MintFreshReceiptInput {
+  readonly interfaceVersion: AuthorityInterfaceVersion;
+  readonly operationId: Unbranded<OperationId>;
+  readonly evidence: PrincipalEvidence;
+}
+
 export interface InMemoryAuthorityHandle {
   readonly runtime: AuthorityRuntime;
+  /** Mint a single-use fresh-evidence receipt for a principal this caller
+   * has verified. See `MintFreshReceiptInput` for why this is not a runtime
+   * method. */
+  mintFreshReceipt(input: MintFreshReceiptInput): Promise<SignedFreshReceipt | Failed>;
   /** The public verification key to distribute to verifiers before issuance. */
   verificationKey(): Promise<VerificationKeyMaterial>;
   /** Deliver pending outbox messages (retries included); returns delivered count. */
@@ -144,6 +172,13 @@ export const createInMemoryAuthority = async (
   // refuses the same values for runtimes that configure later.
   if (!Number.isInteger(lifetime) || lifetime <= 0) {
     throw new Error("envelopeLifetimeSeconds must be a positive whole number of seconds");
+  }
+  // Five minutes: a receipt authorizes one act, so its window is the
+  // step-up's and not a session's. Short enough that a captured receipt is
+  // rarely still live, long enough for a person to finish a form.
+  const receiptLifetime = config.freshReceiptLifetimeSeconds ?? 300;
+  if (!Number.isInteger(receiptLifetime) || receiptLifetime <= 0) {
+    throw new Error("freshReceiptLifetimeSeconds must be a positive whole number of seconds");
   }
   const activationLifetime = config.activationLifetimeSeconds ?? 86_400;
   const activationSecret = config.activationSecret ?? randomActivationSecret;
@@ -264,6 +299,7 @@ export const createInMemoryAuthority = async (
     signer,
     nextId,
     lifetime,
+    receiptLifetime,
     configureActions,
     snapshotOf,
   });
@@ -398,6 +434,14 @@ export const createInMemoryAuthority = async (
 
   return {
     runtime,
+    mintFreshReceipt: async (input: MintFreshReceiptInput) => {
+      const wrongVersion = checkVersion(input.interfaceVersion);
+      if (wrongVersion !== undefined) return failed(wrongVersion);
+      return operations.mintFreshReceipt({
+        operationId: input.operationId,
+        evidence: input.evidence,
+      });
+    },
     verificationKey: async () => ({
       keyId: signer.keyId,
       algorithm: signer.algorithm,

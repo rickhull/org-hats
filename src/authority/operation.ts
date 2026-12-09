@@ -17,7 +17,10 @@ import {
   ACCESS_ENVELOPE_VERSION,
   actorId,
   asJson,
+  AUTHORITY_INTERFACE_VERSION,
   canonicalJson,
+  FRESH_RECEIPT_FORMAT,
+  FRESH_RECEIPT_VERSION,
   parseAccessEnvelope,
   isFailed,
   operationId,
@@ -27,8 +30,11 @@ import {
   type AccessEnvelopeClaimsV1,
   type ActorId,
   type Failure,
+  type FreshReceiptClaimsV1,
   type OperationId,
   type OrganizationId,
+  type SignedFreshReceipt,
+  type Unbranded,
 } from "../contract.ts";
 import {
   applyParticipationEvent,
@@ -49,6 +55,7 @@ import type {
   ContextRequest,
   Failed,
   HatSummary,
+  PrincipalEvidence,
   RefreshInput,
 } from "./types.ts";
 import {
@@ -76,12 +83,22 @@ export interface OperationDeps {
   readonly signer: Signer;
   readonly nextId: () => number;
   readonly lifetime: number;
+  /** How long a minted fresh receipt stands. Short by intent: it authorizes
+   * one act, so its window is the step-up's, not a session's. */
+  readonly receiptLifetime: number;
   readonly configureActions: readonly string[];
   readonly snapshotOf: (operationId: OperationId) => Snapshot | undefined;
 }
 
 export interface OperationCoordinator {
   accessFromEvidence(input: AccessFromEvidenceInput): Promise<AccessIssue | Failed>;
+  /** Mint a receipt for a principal the caller verified. Issuance lives
+   * here beside envelope issuance; verification lives in the organization
+   * coordinator beside the envelope gate, which is the same split. */
+  mintFreshReceipt(input: {
+    readonly operationId: Unbranded<OperationId>;
+    readonly evidence: PrincipalEvidence;
+  }): Promise<SignedFreshReceipt | Failed>;
   refresh(input: RefreshInput): Promise<AccessIssue | Failed>;
   context(input: ContextRequest): Promise<AuthorityContext | Failed>;
   requestAccess(input: AuthorityCommand): CommandResult;
@@ -89,7 +106,10 @@ export interface OperationCoordinator {
 }
 
 export const createOperationCoordinator = (deps: OperationDeps): OperationCoordinator => {
-  const { orgs, ops, principalLinks, outbox, clock, signer, nextId, lifetime, configureActions, snapshotOf } = deps;
+  const {
+    orgs, ops, principalLinks, outbox, clock, signer, nextId, lifetime, receiptLifetime,
+    configureActions, snapshotOf,
+  } = deps;
 
   // --- issuance -----------------------------------------------------------------------
 
@@ -161,6 +181,48 @@ export const createOperationCoordinator = (deps: OperationDeps): OperationCoordi
     }
     const result = await issue(op, link.organizationId, link.actorId, authenticationFactsOf(input.evidence));
     return isFailed(result) ? { failure: result.failure } : result;
+  };
+
+  /** The receipt mint. The caller is the verifier — the WebAuthn assertion
+   * or the provider exchange — and states which principal it proved. The
+   * same admission checks issuance applies run here, so a receipt is never
+   * minted for an actor who could not be issued an envelope: a disabled
+   * actor cannot step up. */
+  const mintFreshReceipt = async (input: {
+    readonly operationId: Unbranded<OperationId>;
+    readonly evidence: PrincipalEvidence;
+  }): Promise<SignedFreshReceipt | Failed> => {
+    const op = ops.get(operationId(input.operationId));
+    if (op === undefined) return { failure: { kind: "wrong-binding", detail: "unknown operation" } };
+    const link = principalLinks.get(principalKey(input.evidence.provider, input.evidence.subject));
+    if (link === undefined) {
+      return { failure: { kind: "unauthenticated", detail: "no principal link for this evidence" } };
+    }
+    const org = orgs.get(link.organizationId);
+    const actor = org?.actors.find((a) => a.actorId === link.actorId);
+    if (org === undefined || actor === undefined) return { failure: { kind: "unauthenticated" } };
+    if (actor.disabled) return { failure: { kind: "not-admitted", detail: "actor disabled" } };
+    const iat = clock.now();
+    const claims: FreshReceiptClaimsV1 = {
+      v: FRESH_RECEIPT_VERSION,
+      interfaceVersion: AUTHORITY_INTERFACE_VERSION,
+      operationId: op.operationId,
+      principal: { organizationId: link.organizationId, actorId: link.actorId },
+      jti: `fr-${nextId()}`,
+      iat,
+      exp: iat + receiptLifetime,
+      // The verifier's own facts, copied and never interpreted — the same
+      // rule the envelope claims follow. A step-up consumer reads these to
+      // tell presence from verification.
+      ...(input.evidence.amr !== undefined ? { amr: [...input.evidence.amr] } : {}),
+    };
+    return {
+      format: FRESH_RECEIPT_FORMAT,
+      v: FRESH_RECEIPT_VERSION,
+      keyId: signer.keyId,
+      claims,
+      signature: await signer.sign(canonicalJson(asJson(claims))),
+    };
   };
 
   const refresh = async (input: RefreshInput): Promise<AccessIssue | Failed> => {
@@ -654,6 +716,7 @@ export const createOperationCoordinator = (deps: OperationDeps): OperationCoordi
 
   return {
     accessFromEvidence,
+    mintFreshReceipt,
     refresh,
     context,
     requestAccess,
