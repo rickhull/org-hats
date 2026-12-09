@@ -1,12 +1,5 @@
 # Now — small actionable items
 
-- [ ] Write the receipt refusal cases, each proven by removing its own
-      control — second presentation, expired, future-dated `iat`, wrong
-      principal, wrong operation, and kind confusion in both directions.
-      From [`fresh_evidence_receipt.md`](fresh_evidence_receipt.md); done
-      when each case is shown to fail with its check deleted and pass with it
-      restored, and the tree is confirmed unmodified afterwards. The positive
-      path is green, so these are no longer vacuous.
 - [ ] Mint receipts from both producers — `credentialFromAssertion` and the
       provider code exchange — with `userVerified` demanded on the assertion
       path and surfaced in `amr`. From

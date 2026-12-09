@@ -1,20 +1,20 @@
 // The fresh-evidence receipt seam (plans/fresh_evidence_receipt.md).
 //
-// This file holds one case on purpose. A receipt's refusal cases — second
-// presentation, expired age, wrong principal, wrong operation, kind
-// confusion — all pass vacuously while nothing verifies a receipt, because
-// the runtime refuses every receipt it is handed. So the positive case is
-// the only one whose failure is evidence at this stage, and the refusals
-// join it after it is green, each proven by removing its own control.
+// The positive case came first and was proven red before `receiptGate`
+// existed: while nothing verified a receipt the runtime refused every one,
+// so each refusal below would have passed for the wrong reason. Now that it
+// is green, every refusal here has been proven by deleting its own control,
+// watching this suite fail, and restoring the control.
 //
-// The receipt here is signed with the engine's own signer, which is what
-// the minting producer will do. Verification is the authority-side contract
-// and is deliberately tested independently of the eventual mint API shape.
+// Receipts are signed with the engine's own signer, which is what a minting
+// producer will do. Verification is the authority-side contract and is
+// tested independently of the eventual mint API shape.
 
 import test from "node:test";
 import assert from "node:assert/strict";
 
 import {
+  ACCESS_ENVELOPE_FORMAT,
   actorId,
   canonicalJson,
   FRESH_RECEIPT_FORMAT,
@@ -28,17 +28,31 @@ import {
 } from "../src/contract.ts";
 import { AUTHORITY_INTERFACE_VERSION } from "../src/authority/types.ts";
 import type { TwinFixture } from "../src/authority/twins.ts";
-import { fixedClock, webCryptoSigner } from "../src/authority/internal.ts";
-import { asJson, buildCommand, createTestEngine, fixtureSnapshot, okOf } from "./helpers.ts";
+import { fixedClock, webCryptoSigner, type Signer } from "../src/authority/internal.ts";
+import {
+  asJson,
+  buildCommand,
+  createTestEngine,
+  failureOf,
+  fixtureSnapshot,
+  issueAccess,
+  okOf,
+  type TestEngine,
+} from "./helpers.ts";
 
 const NOW = 1_700_000_000;
 
 const ORG = organizationId("org-receipt");
+const OTHER_ORG = organizationId("org-receipt-other");
 const ADMIN = actorId("actor-receipt-admin");
+const PLAIN = actorId("actor-receipt-plain");
 const TARGET = actorId("actor-receipt-target");
 const OP = operationId("op-receipt");
+const OTHER_OP = operationId("op-receipt-other");
 const SITE = siteId("site-receipt");
 const TEAM = teamId("team-receipt");
+
+const ADMIN_EVIDENCE = { provider: "idp", subject: "receipt-admin" } as const;
 
 const fixture: TwinFixture = {
   // `name` is a closed union of the twin fixtures; a suite-local world
@@ -53,10 +67,11 @@ const fixture: TwinFixture = {
     readPolicy: { organizations: "granted-teams" },
   },
   snapshot: fixtureSnapshot({
-    operations: [{ operationId: OP }],
-    organizations: [{ organizationId: ORG }],
+    operations: [{ operationId: OP }, { operationId: OTHER_OP }],
+    organizations: [{ organizationId: ORG }, { organizationId: OTHER_ORG }],
     actors: [
       { organizationId: ORG, actorId: ADMIN },
+      { organizationId: ORG, actorId: PLAIN },
       { organizationId: ORG, actorId: TARGET },
     ],
     sites: [{ siteId: SITE, operationId: OP, aliases: [] }],
@@ -70,15 +85,20 @@ const fixture: TwinFixture = {
       target: { kind: "team", teamId: TEAM },
       primary: true,
     }],
-    participations: [{ organizationId: ORG, operationId: OP, status: "active" }],
+    participations: [
+      { organizationId: ORG, operationId: OP, status: "active" },
+      { organizationId: ORG, operationId: OTHER_OP, status: "active" },
+    ],
   }),
 };
 
-test("a valid fresh receipt authorizes a fresh-mode command", async () => {
-  const clock = fixedClock(NOW);
+const setup = async (): Promise<{
+  readonly engine: TestEngine;
+  readonly signer: Signer;
+}> => {
   const signer = await webCryptoSigner("receipt-test");
   const engine = await createTestEngine({
-    clock,
+    clock: fixedClock(NOW),
     signer,
     fixtures: [fixture],
     principalLinks: [
@@ -86,46 +106,128 @@ test("a valid fresh receipt authorizes a fresh-mode command", async () => {
     ],
     orgAdmins: { [ORG]: [ADMIN] },
   });
+  return { engine, signer };
+};
 
-  // What the verifying producer attests: this principal proved itself at
-  // this operation, now, and the attestation is single-use and short-lived.
+/** What the verifying producer attests: this principal proved itself at this
+ * operation, now, single-use and short-lived. Overrides let one case differ
+ * from a good receipt in exactly one respect. */
+const mint = async (
+  signer: Signer,
+  overrides: Partial<FreshReceiptClaimsV1> = {},
+  tamper: (claims: FreshReceiptClaimsV1) => FreshReceiptClaimsV1 = (claims) => claims,
+): Promise<SignedFreshReceipt> => {
   const claims: FreshReceiptClaimsV1 = {
     v: FRESH_RECEIPT_VERSION,
     interfaceVersion: AUTHORITY_INTERFACE_VERSION,
     operationId: OP,
     principal: { organizationId: ORG, actorId: ADMIN },
-    jti: "receipt-positive-1",
+    jti: "receipt-1",
     iat: NOW,
     exp: NOW + 600,
     amr: ["webauthn", "uv"],
+    ...overrides,
   };
-  const receipt: SignedFreshReceipt = {
+  // Signed before tampering, so a tampered receipt carries an authentic
+  // signature over different claims — the forgery a verifier must catch.
+  const signature = await signer.sign(canonicalJson(asJson(claims)));
+  return {
     format: FRESH_RECEIPT_FORMAT,
     v: FRESH_RECEIPT_VERSION,
     keyId: signer.keyId,
-    claims,
-    signature: await signer.sign(canonicalJson(asJson(claims))),
+    claims: tamper(claims),
+    signature,
   };
+};
 
-  const result = await engine.runtime.command(buildCommand(
-    { kind: "update-actor", organizationId: ORG, actorId: TARGET, displayName: "Renamed" },
+const rename = (receipt: unknown, key: string, to = "Renamed") =>
+  buildCommand(
+    { kind: "update-actor", organizationId: ORG, actorId: TARGET, displayName: to },
     { kind: "fresh-receipt", receipt },
-    "receipt-positive-update",
-  ));
+    key,
+  );
 
-  // The whole point of the slice: a receipt the issuer signed stands where
-  // an unproven `fresh-evidence` value stands today.
-  okOf(result);
+test("a valid fresh receipt authorizes a fresh-mode command", async () => {
+  const { engine, signer } = await setup();
+  okOf(await engine.runtime.command(rename(await mint(signer), "receipt-positive")));
 
+  const issue = await issueAccess(engine, ADMIN_EVIDENCE, OP);
   const roster = await engine.runtime.roster({
     interfaceVersion: AUTHORITY_INTERFACE_VERSION,
-    envelope: (await engine.runtime.accessFromEvidence({
-      interfaceVersion: AUTHORITY_INTERFACE_VERSION,
-      operationId: OP,
-      evidence: { provider: "idp", subject: "receipt-admin" },
-    }) as { envelope: Parameters<typeof engine.runtime.context>[0]["envelope"] }).envelope,
+    envelope: issue.envelope,
   });
   assert.ok(!("failure" in roster), "the admin can read the roster back");
   const renamed = roster.actors.find((entry) => entry.actorId === TARGET);
   assert.equal(renamed?.displayName, "Renamed", "the receipt-authorized write landed");
+});
+
+test("a receipt is spent once: the second presentation is refused", async () => {
+  const { engine, signer } = await setup();
+  const receipt = await mint(signer);
+  okOf(await engine.runtime.command(rename(receipt, "receipt-spend-1", "First")));
+  // A different idempotency key, so this is a second act and not a retry
+  // claiming the first one's result.
+  const replay = await engine.runtime.command(rename(receipt, "receipt-spend-2", "Second"));
+  assert.equal(failureOf(replay).kind, "unauthenticated");
+  assert.match(failureOf(replay).detail ?? "", /already spent/);
+});
+
+test("an elapsed receipt is refused", async () => {
+  const { engine, signer } = await setup();
+  const stale = await mint(signer, { iat: NOW - 1200, exp: NOW - 600 });
+  const result = await engine.runtime.command(rename(stale, "receipt-expired"));
+  assert.equal(failureOf(result).kind, "expired");
+});
+
+test("a receipt dated in the future is refused", async () => {
+  const { engine, signer } = await setup();
+  const ahead = await mint(signer, { iat: NOW + 60, exp: NOW + 600 });
+  const result = await engine.runtime.command(rename(ahead, "receipt-future"));
+  assert.equal(failureOf(result).kind, "unauthenticated");
+  assert.match(failureOf(result).detail ?? "", /future/);
+});
+
+test("a receipt's principal cannot be swapped after signing", async () => {
+  const { engine, signer } = await setup();
+  // Minted for the administrator, rewritten to name a plain actor. Without
+  // the signature check this would authorize a roster write as someone the
+  // producer never verified.
+  const swapped = await mint(signer, {}, (claims) => ({
+    ...claims,
+    principal: { organizationId: ORG, actorId: PLAIN },
+  }));
+  const result = await engine.runtime.command(rename(swapped, "receipt-swapped"));
+  assert.equal(failureOf(result).kind, "invalid-signature");
+});
+
+test("a receipt minted for one operation does not authorize a command in another", async () => {
+  const { engine, signer } = await setup();
+  const elsewhere = await mint(signer, { operationId: OTHER_OP });
+  const result = await engine.runtime.command(buildCommand(
+    { kind: "request-team", operationId: OP, organizationId: ORG, teamId: teamId("team-new"), siteId: SITE },
+    { kind: "fresh-receipt", receipt: elsewhere },
+    "receipt-wrong-op",
+  ));
+  assert.equal(failureOf(result).kind, "wrong-binding");
+});
+
+test("the two signed formats are not interchangeable", async () => {
+  const { engine, signer } = await setup();
+  const receipt = await mint(signer);
+  const issue = await issueAccess(engine, ADMIN_EVIDENCE, OP);
+
+  // A receipt where an envelope belongs. Both are signed with the same key,
+  // so only the format marker distinguishes them.
+  const asEnvelope = await engine.runtime.command(buildCommand(
+    { kind: "update-actor", organizationId: ORG, actorId: TARGET, displayName: "Nope" },
+    { kind: "access-envelope", envelope: receipt as never },
+    "receipt-as-envelope",
+  ));
+  assert.equal(failureOf(asEnvelope).kind, "wrong-interface-version");
+
+  // An envelope where a receipt belongs.
+  const asReceipt = await engine.runtime.command(rename(issue.envelope, "envelope-as-receipt", "Nope"));
+  assert.equal(failureOf(asReceipt).kind, "wrong-interface-version");
+  assert.match(failureOf(asReceipt).detail ?? "", /fresh receipt/);
+  assert.equal(issue.envelope.format, ACCESS_ENVELOPE_FORMAT, "the envelope was well-formed");
 });

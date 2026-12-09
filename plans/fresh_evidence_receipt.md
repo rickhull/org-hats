@@ -1,11 +1,30 @@
 # Fresh-evidence receipts — portable verification landed, producers owed
 
-**Landed 2026-12-08** (first slice): the receipt type and parser, the third
-authorization kind, the portable verification gate, and the positive case
-proven red before it was green. Still owed: both producers must mint
-receipts, the interface bump, the `userVerified` demand, and the refusal
-cases. Until a producer mints one, nothing in the system issues a receipt —
-the verifier is in place and unused, which is the intended order.
+**Landed 2026-12-08**: the receipt type and parser, the third authorization
+kind, the portable verification gate, the positive case proven red before it
+was green, and the seven refusal cases each proven by removing its own
+control. Still owed: both producers must mint receipts, the interface bump,
+and the `userVerified` demand. Until a producer mints one, nothing in the
+system issues a receipt — the verifier is in place and unused, which is the
+intended order.
+
+**The refusal evidence.** Each control was disabled, the suite run, and the
+file restored byte-for-byte; every case failed with its control gone and
+passes with it restored. No case was vacuous:
+
+| Control removed | Case that failed |
+| --- | --- |
+| single use (`spentReceipts.has`) | second presentation is refused |
+| expiry (`now >= claims.exp`) | an elapsed receipt is refused |
+| future-dated `iat` | a receipt dated in the future is refused |
+| receipt signature | a receipt's principal cannot be swapped after signing |
+| operation binding (`boundTo`) | one operation's receipt does not authorize another's command |
+| receipt format marker | the two signed formats are not interchangeable |
+| envelope format marker | the two signed formats are not interchangeable |
+
+The last two are the pair worth keeping: a receipt and an envelope are signed
+with the same key, so the format marker is the only thing between them and
+each other's verifier, and one case covers both directions.
 
 What landed, precisely:
 
@@ -153,26 +172,16 @@ only after it is green:
    declared-but-unverified seam, then passed against `receiptGate`.
 3. ~~**Implement until it is green.**~~ Done for the portable verifier.
    The producers are the next slice.
-4. **Then the refusal cases, each proven by removing its own control** —
-   write the case, delete the check it covers, watch it fail, restore the
-   check. A refusal case added against a working positive path and never
-   proven against the missing control is the same vacuous pass one step
-   later.
+4. ~~**Then the refusal cases, each proven by removing its own control.**~~
+   Done; the evidence table is above.
 
-The refusal set, which Quartermaster asked for by name in their fourth
-question:
+Two cases from Quartermaster's fourth question remain, both belonging to
+later slices because nothing to test exists yet:
 
-- A receipt is refused on second presentation.
-- A receipt past its bound age is refused.
-- A receipt minted for one principal does not authorize another's command.
-- A receipt minted for one operation does not authorize a command in
-  another.
-- An envelope presented where a receipt is demanded is refused, and a
-  receipt presented where an envelope belongs is refused.
 - A command declaring interface version 4 is refused as
-  `wrong-interface-version` (with the bump, not before).
-- Neither verifier accepts the other's signed payload.
-- An assertion without `userVerified` does not mint a fresh receipt.
+  `wrong-interface-version` — with the bump, not before.
+- An assertion without `userVerified` does not mint a fresh receipt — with
+  the producer that mints.
 
 ## Done when
 
