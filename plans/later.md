@@ -21,6 +21,20 @@ discarded without implementation.
   stays in the consumer's repository. A new authored fixture alone does not
   complete this work.
 
+- **Verifier-bound activation acceptance** — from
+  [`activation_evidence.md`](activation_evidence.md). The federated
+  first-login `activationAccept` still takes host-asserted evidence, so a
+  compromised host holding a valid activation secret can bind a
+  provider/subject it names; the residual risk is in
+  [`../docs/threat_model.md`](../docs/threat_model.md). Passkey enrollment is
+  already verifier-bound. Preferred replacement: a combined
+  exchange-and-activate method (the runtime verifies the ID token and binds
+  with the secret); a verifier-minted token is the fallback for a decoupled
+  flow. Revisit when the OIDC fallback is enabled for a consumer, when a
+  consumer needs federated first-login, or at the next interface break that
+  removes the evidence-taking accept. Done when the trusted path lands with
+  its refusals proven red and Quartermaster records adoption.
+
 - **Refuse host-asserted fresh evidence** — from the retired fresh-evidence
   receipt topic. The `fresh-evidence` authorization kind still resolves
   host-asserted `PrincipalEvidence` that nothing proves, so a host reaching
