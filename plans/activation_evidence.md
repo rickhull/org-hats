@@ -1,6 +1,7 @@
 # Activation evidence — request takes a receipt; accept keeps the exception
 
-**Status:** the request half landed; the accept decision remains.
+**Status:** the request half landed and was released in `v5.1.0` +
+`cloudflare-v0.25.0`; the accept decision remains.
 `activationRequestWithReceipt` takes a verifier-minted fresh-evidence receipt
 naming the already-linked administrator, with the pre-provisioned target in
 the body. `activationAccept` keeps host-asserted evidence because the
@@ -36,8 +37,9 @@ so the last host-asserted path remains.
 
 ## Done when
 
-- The request half is released (a root additive tag and a runtime minor) and
-  Quartermaster adopts it.
+- ~~The request half is released (a root additive tag and a runtime
+  minor)~~ Released in `v5.1.0` + `cloudflare-v0.25.0`; Quartermaster
+  adoption pending.
 - Acceptance either keeps the stated exception or gains the token, with its
   refusals proven red; the host no longer reconstructs activation evidence
   for the request.

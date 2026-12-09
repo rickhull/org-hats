@@ -20,5 +20,5 @@ inventory. History stays in Git.
 
 | Topic | What it owns | Disposition |
 | --- | --- | --- |
-| [`activation_evidence.md`](activation_evidence.md) | Replacing host-asserted evidence in the activation lifecycle; shape options and the consumer re-review | Request receipt landed (`activationRequestWithReceipt`); accept keeps the A16 exception. Remaining decision: the accept token shape |
+| [`activation_evidence.md`](activation_evidence.md) | Replacing host-asserted evidence in the activation lifecycle; shape options and the consumer re-review | Request receipt landed and released in `v5.1.0` + `cloudflare-v0.25.0`; accept keeps the A16 exception. Remaining decision: the accept token shape |
 | [`snapshot_cache.md`](snapshot_cache.md) | Trigger-backed, model-scoped operation snapshot cache; design and performance evidence | Deferred until consumer scale or measured latency warrants it; queued in later |
