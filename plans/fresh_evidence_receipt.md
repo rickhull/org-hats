@@ -1,0 +1,136 @@
+# Fresh-evidence receipts — shape adopted, not yet built
+
+Fresh-mode commands demand `authorization.kind === "fresh-evidence"`, and
+that kind carries a `PrincipalEvidence` struct the host fills in
+(`src/authority/types.ts:207`). Nothing proves it. `resolvePrincipal` looks
+up the principal link for `(provider, subject)` and stops
+(`src/authority/organization.ts:135`), and `authTime` is never compared
+against the clock anywhere in the tree. **A host that can reach the
+authority can authorize any fresh-mode command for any linked subject with
+no ceremony at all** — the code exchange included, so this is not a gap in
+one producer but the meaning of the kind.
+
+The consequence Quartermaster hit first is narrower: `credentialFromAssertion`
+verifies a WebAuthn assertion, builds exactly the evidence value the kind
+wants — `provider: "webauthn"`, `subject: credentialId`, `amr: ["webauthn"]`
+— and spends it internally on `accessFromEvidence`, returning only the issue
+(`packages/cloudflare/src/webauthn.ts:580`). A passkey-authenticated
+organization administrator therefore cannot complete a roster act, while a
+provider session can. The asymmetry is a shipping-order accident; the
+unproven kind underneath it is the defect.
+
+**Adopted** by Rick on 2026-12-08, after the assessment delivered to
+Quartermaster that day and their acknowledgement: a signed, short-lived,
+single-use **fresh-evidence receipt**, minted by whichever producer verified
+the principal, carried by a new authorization kind, and verified at the
+command handler. Both producers mint one. Nothing is built yet.
+
+## What the receipt is
+
+- A value the **runtime** signs, never the host. The host forwards it and
+  cannot forge it, which is the property the current kind lacks.
+- **Single-use**: spent at the first command that presents it.
+- **Bounded in age**, checked against the authority's own clock rather than
+  a host-supplied `authTime`.
+- Bound to the principal it was minted for, and to the operation.
+
+## Design decisions, with their reasons
+
+- **A third `CommandAuthorization` kind, and `AUTHORITY_INTERFACE_VERSION`
+  moves 4 → 5** (`src/contract.ts:160`). The engine compares the declared
+  version by exact equality (`src/authority/engine.ts:303`), so a new kind
+  at version 4 would be accepted and then mishandled: `resolvePrincipal`
+  falls through to the envelope branch and parses an undefined envelope, a
+  misleading failure rather than "I do not speak this." The bump is what
+  makes an older runtime refuse cleanly.
+- **Rejected: an optional `receipt` field on the existing kind.** It is
+  additive and needs no bump, and that is the problem — an older runtime
+  ignores the field and keeps accepting host-asserted evidence silently.
+  A control a peer can ignore without saying so is not a control.
+- **Both producers mint receipts**, the provider code exchange as well as
+  the assertion. A receipt on the assertion alone would leave a proven path
+  and a host-asserted path under one name, which is two trust levels wearing
+  one word.
+- **Domain separation from the envelope is explicit.** The `Signer` is a
+  general `sign`/`verify` over a payload string
+  (`src/authority/internal.ts:77`) and the receipt reuses the envelope key,
+  so the receipt payload carries an unmistakable type tag. Envelope claims
+  are signed as `canonicalJson(asJson(claims))`; neither verifier may accept
+  the other's payload.
+- **Single-use needs no new storage concept.** `RefreshRecord` already
+  stores a `handleHash` with `revoked`/`superseded` flags
+  (`src/authority/state.ts:73`). A receipt consume record is that shape,
+  storing the digest and never the receipt.
+- **The portable engine mints too**, not only `credentialFromAssertion`.
+  Without a portable entry point the in-memory adapter cannot exercise the
+  path and conformance cannot cover it, and the portable packages' suites
+  must run without workerd.
+- **The fresh path demands `userVerified` and says so in `amr`.** Today the
+  options request `userVerification: "preferred"`, the assertion checks
+  `userPresent` and never `userVerified`, and `amr` stays `["webauthn"]`
+  either way (`packages/cloudflare/src/webauthn.ts:253`, `:531`). That was
+  deliberate, awaiting a consumer with a step-up requirement
+  (`docs/consumer-passkey.md` § What the runtime does not say,
+  `docs/authority_redesign.md:392`); Quartermaster is that consumer and has
+  accepted the demand as part of the shape. A step-up that proves presence
+  only is not a step-up.
+- **The subject is not stable.** The webauthn subject is the credential id,
+  so an identity reset re-enrols under a new subject and a new link (W6).
+  Quartermaster's recycle flow does this routinely between exercises. The
+  receipt binds the principal it resolved, not a subject assumed durable.
+- **Rejected: handing back the verified evidence** (the unblock shape).
+  It needs no portable change and ships in a cloudflare minor, but changes
+  nothing about the trust model — it removes the host's need to fabricate
+  the value without removing its ability to. Not shipped as an interim
+  either: Quartermaster recorded this as post-demo work with no urgency for
+  a tagged release, and an interim would cost them two adoptions.
+- **Rejected: the assertion inline in a command.** WebAuthn wire formats
+  live in the Cloudflare package because `src/` compiles with `types: []`
+  and imports nothing Cloudflare. A Cloudflare-side wrapper doing ceremony
+  then receipt then command in one call is available on top of this shape
+  and is a convenience, not the seam.
+
+## Order of work
+
+Tests first, and they are genuinely red here: no guard exists to remove, so
+a failing conformance case is real evidence rather than a test that passes
+for the wrong reason. The minimum cases, which Quartermaster asked for by
+name in their fourth question:
+
+- A receipt is refused on second presentation.
+- A receipt past its bound age is refused.
+- A receipt minted for one principal does not authorize another's command.
+- A receipt minted for one operation does not authorize a command in
+  another.
+- An envelope presented where a receipt is demanded is refused, and a
+  receipt presented where an envelope belongs is refused.
+- A command declaring interface version 4 is refused as
+  `wrong-interface-version`.
+- Neither verifier accepts the other's signed payload.
+- An assertion without `userVerified` does not mint a fresh receipt.
+
+## Done when
+
+- Both producers mint receipts; no fresh-mode command accepts an unproven
+  `PrincipalEvidence`.
+- `AUTHORITY_INTERFACE_VERSION` is 5, `bin/check` and `pnpm verify` pass,
+  and `dist/` is rebuilt and handed back with `src/`.
+- The conformance cases above are in the suite, each shown red before its
+  implementation.
+- `docs/authority_redesign.md` carries the receipt in the authority seam,
+  and `specs/passkeys.md` and `specs/authority.md` carry its invariants with
+  ids.
+- `docs/consumer-passkey.md` § What the runtime does not say no longer
+  defers the `amr` value, because it has landed.
+- Quartermaster has re-reviewed the interface change — the v4.0.0 surface is
+  frozen at its tags and a non-additive change is re-reviewed with the
+  consumer, not merely announced — and a `v5.0.0` tag exists for them to pin.
+
+## Coordination
+
+Quartermaster is the requesting consumer and adopts by pin
+(`specs/login.md` there records the accepted version; their
+`plans/enroll_button.md` holds the step-up stop and `plans/go_live.md` the
+goal that surfaced it). They verified this repository at `a2bc5f2` before
+recording our assessment. The interface change crosses a repository
+boundary, so it is ev-llc's seam to know about under `FLEET-5`.
