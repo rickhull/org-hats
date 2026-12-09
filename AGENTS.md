@@ -46,14 +46,13 @@ read `git status --porcelain`, which counts staged changes, so a half-staged
 tree blocks a release — and `git stash` is denied, so Rick is the one who
 clears it.
 
-The bare repository at `ssh://forge@nas-ts/home/forge/repos/org-hats.git` is
-canonical (remote `origin`); `main` tracks `origin/main`.  `nas-ts` is the
-tailnet alias for the same host — `nas` resolves only on the LAN, and
-`bin/release` knows the remote by name, so `origin` carries the alias that
-works from anywhere.  Codeberg (remote `codeberg`) and GitHub (remote
-`github`) are best-effort public release
-mirrors, updated by `bin/release`, which publishes by default (`--no-push`
-keeps a release local).  A mirror failure does not invalidate a NAS-published
+The bare repository at `ssh://git@nas/home/git/repos/org-hats.git` is
+canonical (remote `origin`); `main` tracks `origin/main`.  `nas` resolves to
+the NAS's Tailscale address (`nas.siren-kitefin.ts.net`), and `bin/release`
+knows the remote by name, so a release pushes wherever `origin` points.
+Codeberg (remote `codeberg`) and GitHub (remote `github`) are best-effort
+public release mirrors, updated by `bin/release`, which publishes by default
+(`--no-push` keeps a release local).  A mirror failure does not invalidate a NAS-published
 release; the next release catches up its branch and reachable annotated tags.
 Neither mirror is a second place to work.  The authority redesign is `main`'s
 line; the v0.4 surface stays frozen at its tags.

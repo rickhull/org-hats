@@ -181,6 +181,18 @@ it. The properties that matter:
   return-once lifecycle that links verified evidence to a pre-provisioned
   actor; issuance rotates on retry, inspection reveals only usability, and
   acceptance is replay-safe for the same subject.
+- `command` accepts a **fresh-evidence receipt** as authorization for a
+  fresh-mode command (`specs/authority.md` A18). The receipt is a short-lived
+  value the verifying producer signed over a principal it verified itself;
+  the gate parses the receipt and its claims, checks the signature under the
+  rotation-aware key set, bounds expiry and issue time by the authority's own
+  clock, enforces the operation binding where the command is operation-bound,
+  and spends the receipt at its first presentation — nothing spent before it
+  is proven. The parser returns a copy of the claims, so a caller cannot
+  rewrite them while the signature is checked. This is the authority
+  interface's version-5 addition: a runtime that speaks version 4 refuses the
+  command as `wrong-interface-version` rather than reading a receipt as an
+  envelope.
 
 Commands are typed discriminated unions with consistent results and error
 semantics. Mutating commands carry an idempotency key derived from the
@@ -464,8 +476,10 @@ organization participates in several operations:
 - organization actors and profiles;
 - verified-principal links and actor status;
 - organization administrators;
-- participation invitations and acceptances from the organization's side; and
-- identity, roster, and organization-administration audit events.
+- participation invitations and acceptances from the organization's side;
+- identity, roster, and organization-administration audit events; and
+- the spent ids of fresh-evidence receipts — digest only, never the
+  receipt — pruned to each receipt's own expiry.
 
 An actor is addressed by `(organization_id, actor_id)`. Equal email addresses
 do not create a platform-global person.

@@ -116,7 +116,7 @@ The concrete boundaries are described in [Type safety](type_safety.md).
 Version literals are part of the contract:
 
 ```ts
-export const AUTHORITY_INTERFACE_VERSION = 4 as const;
+export const AUTHORITY_INTERFACE_VERSION = 5 as const;
 export const ACCESS_ENVELOPE_VERSION = 1 as const;
 ```
 
@@ -127,7 +127,7 @@ reading claims. The claims' `interfaceVersion` is issuer provenance, not a
 readability gate; see [`specs/envelope.md`](../specs/envelope.md) E8.
 
 A parsed envelope may therefore carry a historical interface value even
-though the current call surface speaks `4`. The distinction is named now:
+though the current call surface speaks `5`. The distinction is named now:
 the claims field is `IssuerInterfaceVersion` (`number`), every call keeps
 `AuthorityInterfaceVersion`, and `tests/types.test.ts` pins both exactly —
 widening the provenance field must never widen the call surface with it.

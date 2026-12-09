@@ -164,6 +164,18 @@ test("a valid fresh receipt authorizes a fresh-mode command [A18]", async () => 
   assert.equal(renamed?.displayName, "Renamed", "the receipt-authorized write landed");
 });
 
+test("a command declaring interface version 4 is refused once the interface is 5 [A18]", async () => {
+  const { engine, signer } = await setup();
+  // The receipt is the interface-5 addition. A runtime that speaks only 4
+  // would accept the new authorization kind and then mishandle it, so the
+  // declared version is what refuses the call first — before a receipt is
+  // read as an envelope. Proven red before the bump: at interface 4 this
+  // command is accepted and the write lands.
+  const v4 = { ...rename(await mint(signer), "receipt-v4"), interfaceVersion: 4 as never };
+  const result = await engine.runtime.command(v4);
+  assert.equal(failureOf(result).kind, "wrong-interface-version");
+});
+
 test("the engine mints a receipt a fresh-mode command accepts", async () => {
   const { engine } = await setup();
   // The mint is an engine sibling, never a runtime method: a host receives

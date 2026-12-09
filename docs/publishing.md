@@ -5,7 +5,7 @@
 ## Canonical forge and public mirrors
 
 - **The NAS forge is canonical** — remote `origin` at
-  `ssh://forge@nas-ts/home/forge/repos/org-hats.git`. Its bare repository is
+  `ssh://git@nas/home/git/repos/org-hats.git`. Its bare repository is
   the release authority, and `main` tracks `origin/main`.
 - **Codeberg is a public release mirror** —
   <https://codeberg.org/rickhull/org-hats>, remote `codeberg`. Public project
@@ -21,14 +21,13 @@ configured mirror. A missing or unavailable mirror warns but does not
 invalidate the canonical release. The next successful release push advances
 the mirror branch and sends every reachable annotated tag it missed.
 
-`nas` is the LAN name and `nas-ts` the Tailscale alias; both reach the same
-host. `origin` carries `nas-ts` because it resolves on and off the LAN, while
-`nas` points at `nas.lan` and fails everywhere else — and `bin/release`
-addresses the canonical forge by remote name, so a second remote would not
-publish a release taken from outside the LAN. On the LAN the tailnet name
-still makes a direct connection. The twin aliases themselves are deliberate
-and live in the nixlab flake (`home/rick.nix`); this chooses between them,
-it does not redefine them.
+`origin` names the host `nas`, which resolves to the NAS's Tailscale address
+(`nas.siren-kitefin.ts.net`); `nas-ts` is not a working name in this
+configuration. `bin/release` addresses the canonical forge by remote name, so
+a release pushes wherever `origin` points — there is no second remote to
+choose between. The host alias itself lives in the nixlab flake
+(`home/rick.nix`); this records the name the repository uses, it does not
+define the alias.
 
 ### Provisioning the NAS authority (one-time; NAS owner)
 
@@ -40,11 +39,12 @@ rake forge:repo[org-hats]
 ```
 
 The task initializes a bare repository, sets `core.logAllRefUpdates true`, and
-chowns it to `forge`. It leaves `HEAD` on an unborn `master`, so set it to the
-branch this repository publishes before seeding:
+chowns it to the `git` account `origin` connects as. It leaves `HEAD` on an
+unborn `master`, so set it to the branch this repository publishes before
+seeding:
 
 ```sh
-sudo -u forge git -C /home/forge/repos/org-hats.git symbolic-ref HEAD refs/heads/main
+sudo -u git git -C /home/git/repos/org-hats.git symbolic-ref HEAD refs/heads/main
 ```
 
 The task does not set `receive.denyDeletes` or
@@ -58,7 +58,7 @@ A clone that predates the migration has `origin` pointing at Codeberg:
 
 ```sh
 git remote rename origin codeberg
-git remote add origin ssh://forge@nas-ts/home/forge/repos/org-hats.git
+git remote add origin ssh://git@nas/home/git/repos/org-hats.git
 git remote add github git@github.com:rickhull/org-hats.git   # if absent
 git config push.followTags true
 ```
