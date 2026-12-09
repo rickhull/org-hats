@@ -20,5 +20,5 @@ inventory. History stays in Git.
 
 | Topic | What it owns | Disposition |
 | --- | --- | --- |
-| [`activation_evidence.md`](activation_evidence.md) | Replacing host-asserted evidence in the activation lifecycle; shape options and the consumer re-review | Exception stated in A16/A18; the shape decision (verified-evidence return vs. verifier-minted activation token) is owed |
+| [`activation_evidence.md`](activation_evidence.md) | Replacing host-asserted evidence in the activation lifecycle; shape options and the consumer re-review | Request can take a receipt via a new method; accept keeps the A16 exception. Decision owed: split vs. one token shape |
 | [`snapshot_cache.md`](snapshot_cache.md) | Trigger-backed, model-scoped operation snapshot cache; design and performance evidence | Deferred until consumer scale or measured latency warrants it; queued in later |

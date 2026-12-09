@@ -1,59 +1,57 @@
-# Activation evidence — the last host-asserted path
+# Activation evidence — request can take a receipt; accept keeps the exception
 
-**Status:** exception stated; shape decision owed. `ActivationRequestInput`
-takes host-asserted `PrincipalEvidence` and no receipt
-(`src/authority/types.ts`). A18 covers fresh-mode commands, not the
-activation lifecycle. The exception now lives in `specs/authority.md` A16,
-with A18 pointing to it. Quartermaster's passkey
-claim mint reconstructs evidence from the assertion's credential id and the
-receipt's signed `amr`/`iat`, so the host still asserts what the runtime
-verified.
+**Status:** corrected by Quartermaster (2026-12-09); decision owed. The
+first reading — that a receipt cannot fit activation — is true of
+**accept**, not **request**. `ActivationRequestInput` and
+`ActivationAcceptInput` both still take host-asserted `PrincipalEvidence`.
 
-## Why a receipt does not fit as-is
+## Request and accept are different
 
-A fresh-evidence receipt binds `(organizationId, actorId)`, and the mint
-resolves an existing principal link with the same admission issuance applies.
-Activation is what consumes evidence to create that link: the first login
-succeeds before a link exists, and its evidence is what activation consumes —
-the reason the exchange's first login mints nothing. A receipt-shaped
-activation request would need an actor that does not exist yet.
+- **`activationRequest`**: the evidence names the **requester**, an
+  already-linked organization administrator; the body names the **target**
+  actor, which is pre-provisioned. The target has no link yet, but the
+  receipt would name the administrator's `(organizationId, actorId)`, so the
+  missing target link is irrelevant. A receipt can authorize the mint.
+- **`activationAccept`**: the evidence names the **claimant**, who has no
+  actor link yet; the secret names the target. A receipt cannot bind an
+  actor that does not exist, so the exception stays here until a token bound
+  to `(organizationId, subject)` exists.
 
-## Options, with the trade
+## Recommended shape (split)
 
-1. **Return the verified evidence on the assertion result.** Removes the
-   host's reconstruction shim without changing the trust model beyond today's
-   host-asserted activation. The host could still present that evidence as
-   `fresh-evidence` to a command, which the deferred removal closes.
-2. **A verifier-minted activation-evidence token** bound to
-   `(organizationId, subject)` rather than an actor, single-use and
-   short-lived, consumed by the activation lifecycle. The cleanest shape; an
-   interface change and a consumer re-review.
-3. **State the exception and leave it.** Activation evidence stays
-   host-asserted but is gated by the return-once activation secret; document
-   it in the owning spec as the one remaining host-asserted path.
-
-## Immediate step
-
-Done: `specs/authority.md` A16 states the exception — activation takes
-host-asserted evidence because it binds the principal link a receipt would
-name — and A18 points to it. The shape decision below remains.
+1. **Request takes a fresh receipt, as a new method.** A receipt-taking
+   variant, not an optional field: an older runtime would silently ignore an
+   optional field and keep accepting evidence, while a missing method fails
+   loudly. The portable coordinator and the Cloudflare runtime implement it
+   over the existing receipt gate (A18). This closes the consumer's
+   claim-mint shim with no new token and no new principal kind.
+2. **Accept keeps the stated exception** (`specs/authority.md` A16).
+3. **If accept is later closed, use a verifier-minted token bound to
+   `(organizationId, subject)`**, single-use and short-lived, again as a
+   new method — not option 1. Returning verified evidence on the assertion
+   result is convenience, not trust: the host can still present it as
+   `fresh-evidence`, so the last host-asserted path remains.
+4. **One shape for both** is possible with the token; the split is smaller
+   and more exact, and the request half is additive.
 
 ## Decision owed
 
-Rick and Quartermaster: option 1 or 2, and whether it rides an interface
-bump. Option 1 is additive and could ship in a Cloudflare minor; option 2
-changes the activation seam and needs the consumer re-review.
+Rick: take the split (request receipt now, accept exception), or the single
+token shape for both. The request half is an additive portable + runtime
+release (no interface-version break); the accept half is the interface
+decision. Quartermaster prefers the split.
 
 ## Done when
 
-- The exception is stated in the owning spec, or the chosen shape lands.
-- If a shape lands: a positive case plus each refusal proven red, and the
-  host no longer reconstructs evidence from the assertion and receipt.
+- Request accepts a verifier-minted receipt through a method an older
+  runtime cannot silently ignore, proven red against host-asserted evidence;
+  the host no longer reconstructs evidence for the claim mint.
+- Accept either keeps the stated exception or gains the token, with its
+  refusals proven red.
 - Quartermaster records the adoption on its side.
 
 ## Coordination
 
-Quartermaster is the first consumer of the receipt (2026-12-09). Their
-passkey claim mint carries the shim; the `userVerification` and activation
-asks are the two that change their host code. The activation change crosses a
-repository boundary, so it is ev-llc's seam to know under `FLEET-5`.
+Quartermaster is the first consumer (2026-12-09). Their claim-mint shim is
+the request half; the split closes it without a new token. The shape crosses
+a repository boundary, so it is ev-llc's seam under `FLEET-5`.
