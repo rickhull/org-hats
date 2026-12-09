@@ -175,6 +175,11 @@ Three rules follow from what it is:
 - **It is spent once, and soon.** It stands for five minutes and the first
   command that presents it consumes it. Step up again for the next act rather
   than holding one receipt across two.
+- **A request can spend it.** `activationRequestWithReceipt` takes the
+  receipt as the administrator's proof and names the pre-provisioned target in
+  the body, so a passkey step-up mints an activation without rebuilding
+  `PrincipalEvidence`. Acceptance still takes the claimant's evidence: the
+  claimant has no actor link yet.
 
 `amr` reaches you unchanged on both the envelope and the receipt. Read it to
 tell presence from verification; the values are this authority's opaque

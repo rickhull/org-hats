@@ -51,6 +51,7 @@ import type {
   ActivationInspection,
   ActivationRequestInput,
   ActivationRequestResult,
+  ActivationRequestWithReceiptInput,
   AuthorityCommand,
   AuthorityContext,
   AuthorityRuntime,
@@ -350,6 +351,13 @@ export const createInMemoryAuthority = async (
       if (versionFail !== undefined) return failed(versionFail);
       await deliver();
       return organizations.activationRequest(input);
+    },
+
+    async activationRequestWithReceipt(input: ActivationRequestWithReceiptInput): Promise<ActivationRequestResult | Failed> {
+      const versionFail = checkVersion(input.interfaceVersion);
+      if (versionFail !== undefined) return failed(versionFail);
+      await deliver();
+      return organizations.activationRequestWithReceipt(input);
     },
 
     async activationInspect(input: ActivationInspectInput): Promise<ActivationInspection | Failed> {

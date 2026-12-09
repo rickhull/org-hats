@@ -99,8 +99,12 @@ deployment-wide slug uniqueness is the registry's check.
 bind to. Over a `services` binding it exposes the portable
 `AuthorityRuntime` methods — `accessFromEvidence`, `refresh`, `context`
 (names, wearable hats, and the selected hat from both coordinators),
-`command`, `activationRequest`, `activationInspect`, and `activationAccept`
-— plus one runtime-only method:
+`command`, `activationRequest`, `activationRequestWithReceipt`,
+`activationInspect`, and `activationAccept`. The receipt-taking request is
+the additive method: its receipt names the already-linked administrator and
+its body names the pre-provisioned target, so a passkey step-up mints an
+activation without reconstructing evidence; acceptance keeps its evidence
+because the claimant has no link yet. There is also one runtime-only method:
 
 **`evidenceFromProviderCode`** — the provider-callback exchange, the
 identity-adapter surface for OIDC logins. The host's callback supplies

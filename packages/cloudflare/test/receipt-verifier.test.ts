@@ -16,11 +16,14 @@ import {
   createInMemoryAuthority,
   FRESH_RECEIPT_FORMAT,
   FRESH_RECEIPT_VERSION,
+  isFailed,
+  type ActivationRequestResult,
+  type Failed,
   type FreshReceiptClaimsV1,
   type SignedFreshReceipt,
 } from "org-hats/authority";
 import { ed25519VerifyKey } from "org-hats/access";
-import { CONFORMANCE_PRINCIPALS, CONFORMANCE_WORLD } from "org-hats/conformance";
+import { CONFORMANCE_INVITEE, CONFORMANCE_PRINCIPALS, CONFORMANCE_WORLD } from "org-hats/conformance";
 import type { Env } from "../src/env";
 import type { StateRow } from "../src/state";
 import { createCloudflareConformanceWorld } from "../src/conformance";
@@ -372,4 +375,53 @@ describe("the Cloudflare runtime's receipt verifier", () => {
     expect(replay.failure?.kind).toBe("unauthenticated");
     expect(replay.failure?.detail).toMatch(/already spent/);
   }, 60_000);
+
+  it("a fresh receipt authorizes an activation request for a pre-provisioned target [A16]", async () => {
+    const { runtime, signer } = await setup();
+    const admin = CONFORMANCE_PRINCIPALS.inviteeAdmin;
+    const organization = admin.organizationId;
+    const linked = new Set(
+      CONFORMANCE_WORLD.principalLinks
+        .filter((link) => link.organizationId === organization)
+        .map((link) => link.actorId),
+    );
+    const target = CONFORMANCE_INVITEE.snapshot.actors
+      .map((actor) => actor.actorId)
+      .find((actorId) => !linked.has(actorId));
+    expect(target, "an unclaimed actor in the invitee organization").toBeDefined();
+    if (target === undefined) return;
+
+    const receipt = await mint(signer, {
+      jti: "activation-receipt",
+      principal: { organizationId: organization, actorId: admin.actorId },
+    });
+    const method = (runtime as unknown as {
+      activationRequestWithReceipt?: (input: unknown) => Promise<ActivationRequestResult | Failed>;
+    }).activationRequestWithReceipt;
+    expect(method, "the runtime exposes activationRequestWithReceipt").toBeDefined();
+    if (method === undefined) return;
+
+    const request = {
+      interfaceVersion: AUTHORITY_INTERFACE_VERSION,
+      organizationId: organization,
+      actorId: target,
+      receipt,
+    };
+    const issued = await method(request);
+    if (isFailed(issued)) throw new Error(`activation request failed: ${issued.failure.kind}`);
+
+    const accepted = await runtime.activationAccept({
+      interfaceVersion: AUTHORITY_INTERFACE_VERSION,
+      secret: issued.secret,
+      evidence: { provider: "idp", subject: "invitee-receipt-claim" },
+    });
+    if (isFailed(accepted)) throw new Error(`accept failed: ${accepted.failure.kind}`);
+    expect(accepted.applied).toBe(true);
+    expect(accepted.actor).toEqual({ organizationId: organization, actorId: target });
+
+    // The receipt is spent: a second presentation is refused.
+    const replay = await method(request);
+    expect(isFailed(replay)).toBe(true);
+    if (isFailed(replay)) expect(replay.failure.kind).toBe("unauthenticated");
+  }, 30_000);
 });

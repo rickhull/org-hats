@@ -27,6 +27,7 @@ export type {
   ActivationInspection,
   ActivationRequestInput,
   ActivationRequestResult,
+  ActivationRequestWithReceiptInput,
   AdmissionCommand,
   AuthorityCommand,
   AuthorityCommandBody,

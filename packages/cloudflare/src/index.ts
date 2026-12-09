@@ -11,6 +11,7 @@ import {
   type ActivationInspection,
   type ActivationRequestInput,
   type ActivationRequestResult,
+  type ActivationRequestWithReceiptInput,
   type AuthorityCommand,
   type AuthorityContext,
   type AuthorityRuntime,
@@ -135,6 +136,9 @@ async function check() { show(await api("/demo/access", { envelope })); }
 export class AuthorityRuntimeEntrypoint extends WorkerEntrypoint<Env> implements AuthorityRuntime {
   activationRequest(input: ActivationRequestInput): Promise<ActivationRequestResult | Failed> {
     return runtime(this.env).then((value) => value.activationRequest(input));
+  }
+  activationRequestWithReceipt(input: ActivationRequestWithReceiptInput): Promise<ActivationRequestResult | Failed> {
+    return runtime(this.env).then((value) => value.activationRequestWithReceipt(input));
   }
   activationInspect(input: ActivationInspectInput): Promise<ActivationInspection | Failed> {
     return runtime(this.env).then((value) => value.activationInspect(input));

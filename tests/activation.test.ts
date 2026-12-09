@@ -3,9 +3,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { actorId, isFailed, operationId, organizationId, siteId, teamId } from "../src/contract.ts";
+import { actorId, isFailed, operationId, organizationId, siteId, teamId, type Failed } from "../src/contract.ts";
 import { fixedClock } from "../src/authority/internal.ts";
-import type { PrincipalEvidence } from "../src/authority/types.ts";
+import type { ActivationRequestResult, PrincipalEvidence } from "../src/authority/types.ts";
 import { AUTHORITY_INTERFACE_VERSION } from "../src/authority/types.ts";
 import type { TwinFixture } from "../src/authority/twins.ts";
 import { buildCommand, createTestEngine, failureOf, fixtureSnapshot, handleOf, okOf } from "./helpers.ts";
@@ -13,12 +13,14 @@ import { buildCommand, createTestEngine, failureOf, fixtureSnapshot, handleOf, o
 const ORG = organizationId("org-activation");
 const OTHER_ORG = organizationId("org-other");
 const ADMIN = actorId("actor-admin");
+const PLAIN = actorId("actor-plain");
 const TARGET = actorId("actor-target");
 const OTHER = actorId("actor-other");
 const OP = operationId("op-activation");
 const SITE = siteId("site-activation");
 const TEAM = teamId("team-activation");
 const ADMIN_EVIDENCE = { provider: "idp", subject: "admin" } as const;
+const PLAIN_EVIDENCE = { provider: "idp", subject: "plain" } as const;
 const TARGET_EVIDENCE = { provider: "idp", subject: "target" } as const;
 const OTHER_EVIDENCE = { provider: "idp", subject: "other" } as const;
 
@@ -37,6 +39,7 @@ const fixture: TwinFixture = {
     organizations: [{ organizationId: ORG }, { organizationId: OTHER_ORG }],
     actors: [
       { organizationId: ORG, actorId: ADMIN },
+      { organizationId: ORG, actorId: PLAIN },
       { organizationId: ORG, actorId: TARGET },
       { organizationId: OTHER_ORG, actorId: OTHER },
     ],
@@ -69,6 +72,7 @@ const setup = async (transportFailures = 0) => {
     fixtures: [fixture],
     principalLinks: [
       { provider: "idp", subject: "admin", organizationId: ORG, actorId: ADMIN },
+      { provider: "idp", subject: "plain", organizationId: ORG, actorId: PLAIN },
       { provider: "idp", subject: "other", organizationId: OTHER_ORG, actorId: OTHER },
     ],
     orgAdmins: { [ORG]: [ADMIN] },
@@ -331,4 +335,57 @@ test("refresh fails closed on a missing principal link before delivery revokes t
   assert.equal(failureOf(refreshed).kind, "unauthenticated");
   assert.match(failureOf(refreshed).detail ?? "", /actor has no principal link/);
   assert.equal(engine.pendingOutbox(), 1, "the unlink notice is still waiting to revoke the handle");
+});
+
+
+/** The receipt-taking request is additive: an older runtime does not have
+ * it, which is the point. The cast lets the test prove it exists before the
+ * implementation does. */
+const withReceipt = (engine: { readonly runtime: unknown }) => {
+  const method = (engine.runtime as {
+    activationRequestWithReceipt?: (input: unknown) => Promise<ActivationRequestResult | Failed>;
+  }).activationRequestWithReceipt;
+  assert.ok(method !== undefined, "the runtime exposes activationRequestWithReceipt");
+  return method;
+};
+
+const mintReceipt = (engine: Awaited<ReturnType<typeof setup>>["engine"], evidence: PrincipalEvidence) =>
+  engine.mintFreshReceipt({ interfaceVersion: AUTHORITY_INTERFACE_VERSION, operationId: OP, evidence });
+
+const receiptRequest = (receipt: unknown) => ({
+  interfaceVersion: AUTHORITY_INTERFACE_VERSION,
+  organizationId: ORG,
+  actorId: TARGET,
+  receipt,
+});
+
+test("[A16] a fresh receipt authorizes an activation request, and is spent once", async () => {
+  const { engine } = await setup();
+  const receipt = await mintReceipt(engine, ADMIN_EVIDENCE);
+  assert.ok(!isFailed(receipt));
+
+  const issued = await withReceipt(engine)(receiptRequest(receipt));
+  assert.ok(!isFailed(issued), `request failed: ${isFailed(issued) ? issued.failure.kind : ""}`);
+  const result = issued as ActivationRequestResult;
+  assert.equal(result.secret, "AAAAAAAAAAAAAAAAAAAAAA");
+  assert.equal(result.expiresAt, 1_700_000_060);
+
+  const replay = await withReceipt(engine)(receiptRequest(receipt));
+  assert.equal(failureOf(replay).kind, "unauthenticated");
+  assert.match(failureOf(replay).detail ?? "", /already spent/);
+});
+
+test("[A16] activation by receipt refuses a non-admin and another organization", async () => {
+  const { engine } = await setup();
+
+  const plain = await mintReceipt(engine, PLAIN_EVIDENCE);
+  assert.ok(!isFailed(plain));
+  const denied = await withReceipt(engine)(receiptRequest(plain));
+  assert.equal(failureOf(denied).kind, "denied");
+  assert.match(failureOf(denied).detail ?? "", /does not administer/);
+
+  const other = await mintReceipt(engine, OTHER_EVIDENCE);
+  assert.ok(!isFailed(other));
+  const wrongOrganization = await withReceipt(engine)(receiptRequest(other));
+  assert.equal(failureOf(wrongOrganization).kind, "wrong-binding");
 });

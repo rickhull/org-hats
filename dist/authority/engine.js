@@ -200,6 +200,13 @@ export const createInMemoryAuthority = async (config = {}) => {
             await deliver();
             return organizations.activationRequest(input);
         },
+        async activationRequestWithReceipt(input) {
+            const versionFail = checkVersion(input.interfaceVersion);
+            if (versionFail !== undefined)
+                return failed(versionFail);
+            await deliver();
+            return organizations.activationRequestWithReceipt(input);
+        },
         async activationInspect(input) {
             const versionFail = checkVersion(input.interfaceVersion);
             if (versionFail !== undefined)

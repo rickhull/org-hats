@@ -51,6 +51,15 @@ export interface ActivationRequestInput extends Versioned {
     readonly actorId: Unbranded<ActorId>;
     readonly evidence: PrincipalEvidence;
 }
+/** A request authorized by a verifier-minted fresh-evidence receipt. The
+ * claims name the already-linked administrator; `actorId` names the
+ * pre-provisioned target. The receipt is `unknown` and parsed at the
+ * boundary, so an unparsed value cannot be presented as a receipt. */
+export interface ActivationRequestWithReceiptInput extends Versioned {
+    readonly organizationId: Unbranded<OrganizationId>;
+    readonly actorId: Unbranded<ActorId>;
+    readonly receipt: unknown;
+}
 export interface ActivationRequestResult {
     readonly requestId: string;
     readonly secret: string;
@@ -335,6 +344,10 @@ export interface AuthorityRuntime {
     command(input: AuthorityCommand): Promise<CommandResult>;
     /** Administrator-authorized return-once activation issuance. */
     activationRequest(input: ActivationRequestInput): Promise<ActivationRequestResult | Failed>;
+    /** A request authorized by a fresh-evidence receipt; the claims name the
+     * administrator, the body names the target. Additive: an older runtime
+     * lacks the method rather than silently accepting host-asserted evidence. */
+    activationRequestWithReceipt(input: ActivationRequestWithReceiptInput): Promise<ActivationRequestResult | Failed>;
     /** Non-consuming, metadata-free bearer-secret inspection. */
     activationInspect(input: ActivationInspectInput): Promise<ActivationInspection | Failed>;
     /** Atomically bind verified evidence and consume its activation. */

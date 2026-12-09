@@ -19,6 +19,7 @@ import {
   type ActivationInspection,
   type ActivationRequestInput,
   type ActivationRequestResult,
+  type ActivationRequestWithReceiptInput,
   type AuthorityCommand,
   type AuthorityContext,
   type AuthorityRuntime,
@@ -508,6 +509,85 @@ export const createCloudflareRuntime = (options: CloudflareRuntimeOptions): Auth
       config.value.adminRoles.includes(claims.hat.role);
   };
 
+  const verifyReceipt = async (
+    receipt: unknown,
+    operationId?: string,
+  ): Promise<Authorized | Failed> => {
+    // The receipt gate, mirroring `receiptGate` in the portable
+    // organization coordinator — the two runtimes implement one normative
+    // interface, so the order is the portable gate's: parse (which
+    // snapshots the claims the signature covers), then the signature
+    // under the key the receipt names from the rotation-aware set, then
+    // expiry and future-dating, then the operation binding, then the
+    // single use. Nothing is spent before it is proven, so a forged
+    // receipt cannot burn a real id — and the binding precedes the spend,
+    // so a receipt refused for another operation's command stays
+    // spendable at its own.
+    const parsed = parseFreshReceipt(receipt);
+    if ("kind" in parsed) return failed(parsed);
+    const { claims, keyId, signature } = parsed;
+    const key = keys.get(keyId);
+    if (key === undefined) {
+      return failed({ kind: "invalid-signature", detail: `unknown key id ${keyId}` });
+    }
+    // A key predicate that throws has not verified anything — the same
+    // rule the envelope verifier states as a value rather than an
+    // exception.
+    let signed: boolean;
+    try {
+      signed = await key.verify(canonicalJson(claims as never), signature);
+    } catch {
+      signed = false;
+    }
+    if (!signed) return failed({ kind: "invalid-signature" });
+    const at = now();
+    if (at >= claims.exp) return failed({ kind: "expired" });
+    // A receipt dated in the future is not fresh evidence of anything;
+    // the issuer's own clock set `iat`, so a forward `iat` means the
+    // value did not come from this issuer's present.
+    if (claims.iat > at) {
+      return failed({ kind: "unauthenticated", detail: "the receipt is dated in the future" });
+    }
+    if (operationId !== undefined && claims.operationId !== operationId) {
+      return failed({ kind: "wrong-binding", detail: "receipt belongs to another operation" });
+    }
+    // Single use, spent at the organization the signed claims name — the
+    // owner of the principal the receipt resolves, and the one site every
+    // presentation of this receipt reaches whatever command class carries
+    // it, so one table answers for all of them. Durable where the
+    // portable engine's set is coordinator-scoped: this is the deployment
+    // that moves the consumer's pin.
+    const digest = await sha256Hex(`${claims.operationId}/${claims.jti}`);
+    const spent = await call<{ spent: true }>(
+      organization(claims.principal.organizationId),
+      "POST",
+      "/spend-receipt",
+      { digest, expiresAt: claims.exp },
+    );
+    if (!spent.ok || spent.value === undefined) return failed(spent.failure ?? { kind: "unavailable" });
+    // The principal comes from the claims the signature covered, resolved
+    // live at the organization: the live read is the disable gate, and a
+    // receipt is never the revocation promise.
+    const actor = await call<{
+      readonly actorId: string;
+      readonly displayName?: string;
+      readonly disabled: boolean;
+      readonly administrator: boolean;
+    }>(
+      organization(claims.principal.organizationId),
+      "GET",
+      `/actor?actorId=${encodeURIComponent(claims.principal.actorId)}`,
+    );
+    if (!actor.ok || actor.value === undefined) return failed(actor.failure ?? { kind: "unavailable" });
+    if (actor.value.disabled) return failed({ kind: "not-admitted", detail: "actor disabled" });
+    return {
+      organizationId: claims.principal.organizationId,
+      actorId: claims.principal.actorId,
+      adminOfOperation: false,
+      adminOfOrganization: actor.value.administrator,
+    };
+  };
+
   const authorize = async (command: AuthorityCommand): Promise<Authorized | Failed> => {
     const operationId = "operationId" in command ? command.operationId : undefined;
     if (command.authorization.kind === "access-envelope") {
@@ -530,79 +610,7 @@ export const createCloudflareRuntime = (options: CloudflareRuntimeOptions): Auth
       };
     }
     if (command.authorization.kind === "fresh-receipt") {
-      // The receipt gate, mirroring `receiptGate` in the portable
-      // organization coordinator — the two runtimes implement one normative
-      // interface, so the order is the portable gate's: parse (which
-      // snapshots the claims the signature covers), then the signature
-      // under the key the receipt names from the rotation-aware set, then
-      // expiry and future-dating, then the operation binding, then the
-      // single use. Nothing is spent before it is proven, so a forged
-      // receipt cannot burn a real id — and the binding precedes the spend,
-      // so a receipt refused for another operation's command stays
-      // spendable at its own.
-      const parsed = parseFreshReceipt(command.authorization.receipt);
-      if ("kind" in parsed) return failed(parsed);
-      const { claims, keyId, signature } = parsed;
-      const key = keys.get(keyId);
-      if (key === undefined) {
-        return failed({ kind: "invalid-signature", detail: `unknown key id ${keyId}` });
-      }
-      // A key predicate that throws has not verified anything — the same
-      // rule the envelope verifier states as a value rather than an
-      // exception.
-      let signed: boolean;
-      try {
-        signed = await key.verify(canonicalJson(claims as never), signature);
-      } catch {
-        signed = false;
-      }
-      if (!signed) return failed({ kind: "invalid-signature" });
-      const at = now();
-      if (at >= claims.exp) return failed({ kind: "expired" });
-      // A receipt dated in the future is not fresh evidence of anything;
-      // the issuer's own clock set `iat`, so a forward `iat` means the
-      // value did not come from this issuer's present.
-      if (claims.iat > at) {
-        return failed({ kind: "unauthenticated", detail: "the receipt is dated in the future" });
-      }
-      if (operationId !== undefined && claims.operationId !== operationId) {
-        return failed({ kind: "wrong-binding", detail: "receipt belongs to another operation" });
-      }
-      // Single use, spent at the organization the signed claims name — the
-      // owner of the principal the receipt resolves, and the one site every
-      // presentation of this receipt reaches whatever command class carries
-      // it, so one table answers for all of them. Durable where the
-      // portable engine's set is coordinator-scoped: this is the deployment
-      // that moves the consumer's pin.
-      const digest = await sha256Hex(`${claims.operationId}/${claims.jti}`);
-      const spent = await call<{ spent: true }>(
-        organization(claims.principal.organizationId),
-        "POST",
-        "/spend-receipt",
-        { digest, expiresAt: claims.exp },
-      );
-      if (!spent.ok || spent.value === undefined) return failed(spent.failure ?? { kind: "unavailable" });
-      // The principal comes from the claims the signature covered, resolved
-      // live at the organization: the live read is the disable gate, and a
-      // receipt is never the revocation promise.
-      const actor = await call<{
-        readonly actorId: string;
-        readonly displayName?: string;
-        readonly disabled: boolean;
-        readonly administrator: boolean;
-      }>(
-        organization(claims.principal.organizationId),
-        "GET",
-        `/actor?actorId=${encodeURIComponent(claims.principal.actorId)}`,
-      );
-      if (!actor.ok || actor.value === undefined) return failed(actor.failure ?? { kind: "unavailable" });
-      if (actor.value.disabled) return failed({ kind: "not-admitted", detail: "actor disabled" });
-      return {
-        organizationId: claims.principal.organizationId,
-        actorId: claims.principal.actorId,
-        adminOfOperation: false,
-        adminOfOrganization: actor.value.administrator,
-      };
+      return verifyReceipt(command.authorization.receipt, operationId);
     }
     const policy = commandPolicy(command.kind);
     const preferred = policy !== undefined && !policy.operationBound && "organizationId" in command
@@ -778,6 +786,22 @@ export const createCloudflareRuntime = (options: CloudflareRuntimeOptions): Auth
     };
   };
 
+  const issueActivation = async (
+    organizationId: string,
+    targetActorId: string,
+    byActorId: string,
+  ): Promise<ActivationRequestResult | Failed> => {
+    const secret = newActivationSecret();
+    const result = await call<{ requestId: string; expiresAt: number }>(
+      organization(organizationId),
+      "POST",
+      "/activation-request",
+      { actorId: targetActorId, byActorId, secretHash: await activationSecretHash(secret) },
+    );
+    if (!result.ok || result.value === undefined) return failed(result.failure ?? { kind: "unavailable" });
+    return { ...result.value, secret };
+  };
+
   const activationRequest = async (
     input: ActivationRequestInput,
   ): Promise<ActivationRequestResult | Failed> => {
@@ -789,15 +813,24 @@ export const createCloudflareRuntime = (options: CloudflareRuntimeOptions): Auth
     if (!(await adminOfOrganization(resolved.organizationId, resolved.actorId))) {
       return failed({ kind: "denied", detail: "the caller does not administer this organization" });
     }
-    const secret = newActivationSecret();
-    const result = await call<{ requestId: string; expiresAt: number }>(
-      organization(input.organizationId),
-      "POST",
-      "/activation-request",
-      { actorId: input.actorId, byActorId: resolved.actorId, secretHash: await activationSecretHash(secret) },
-    );
-    if (!result.ok || result.value === undefined) return failed(result.failure ?? { kind: "unavailable" });
-    return { ...result.value, secret };
+    return issueActivation(input.organizationId, input.actorId, resolved.actorId);
+  };
+
+  /** The receipt-taking request: the claims name the already-linked
+   * administrator; the body names the pre-provisioned target. A new method
+   * rather than an optional field, so an older runtime refuses loudly
+   * instead of accepting host-asserted evidence. */
+  const activationRequestWithReceipt = async (
+    input: ActivationRequestWithReceiptInput,
+  ): Promise<ActivationRequestResult | Failed> => {
+    if (input.interfaceVersion !== AUTHORITY_INTERFACE_VERSION) return failed({ kind: "wrong-interface-version" });
+    const authorized = await verifyReceipt(input.receipt);
+    if (isFailed(authorized)) return authorized;
+    if (authorized.organizationId !== input.organizationId) return failed({ kind: "wrong-binding" });
+    if (!authorized.adminOfOrganization) {
+      return failed({ kind: "denied", detail: "the caller does not administer this organization" });
+    }
+    return issueActivation(input.organizationId, input.actorId, authorized.actorId);
   };
 
   const activationInspect = async (
@@ -1108,5 +1141,8 @@ export const createCloudflareRuntime = (options: CloudflareRuntimeOptions): Auth
     return result;
   };
 
-  return { accessFromEvidence, refresh, context, roster, command, activationRequest, activationInspect, activationAccept };
+  return {
+    accessFromEvidence, refresh, context, roster, command,
+    activationRequest, activationRequestWithReceipt, activationInspect, activationAccept,
+  };
 };

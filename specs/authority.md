@@ -277,16 +277,15 @@ An activation request names an existing actor and stores only a secret digest
 and lifecycle timestamps. Inspection reveals only usability. Acceptance
 derives the actor from the secret, binds verified evidence once, and creates
 no actor, grant, participation, or administrator standing. Issuance retry
-rotates rather than replaying plaintext. The request and acceptance take
-host-asserted `PrincipalEvidence` and no fresh-evidence receipt. For
-acceptance the exception is structural: the claimant has no principal link
-yet, so a receipt cannot name it, and the return-once secret is the gate.
-For the request the requester is an already-linked administrator, so a
-receipt could name the requester; a receipt-taking request is a separate
-additive decision, and host-asserted evidence remains the adopted contract
-until it is made. Replacing the acceptance evidence with verifier-minted
-evidence bound to `(organizationId, subject)` is the corresponding interface
-decision.
+rotates rather than replaying plaintext. A request is authorized by either
+host-asserted `PrincipalEvidence` (the original method) or a verifier-minted
+fresh-evidence receipt naming the already-linked administrator (the
+receipt-taking method); the body names the pre-provisioned target.
+Acceptance takes host-asserted `PrincipalEvidence` and no receipt: the
+claimant has no principal link yet, so a receipt cannot name it, and the
+return-once secret is the gate. That is the stated exception to A18's receipt
+rule. Replacing the acceptance evidence with verifier-minted evidence bound
+to `(organizationId, subject)` is the remaining interface decision.
 
 *Held by:* the three activation methods in both runtimes; organization
 activation-request storage; `tests/activation.test.ts` and the Cloudflare
@@ -328,9 +327,9 @@ change: a runtime that speaks version 4 refuses the command as
 receipt's format marker is distinct from the envelope's; both are signed with
 the same key, so the marker is what keeps each out of the other's verifier.
 Activation acceptance is the stated exception (A16): its claimant has no
-principal link yet, so a receipt cannot name it. The request's requester is
-an already-linked administrator, and a receipt can name the requester; that
-additive change is recorded in [`plans/activation_evidence.md`](../plans/activation_evidence.md).
+principal link yet, so a receipt cannot name it. A request may be authorized
+by a receipt naming the already-linked administrator
+(`activationRequestWithReceipt`).
 
 *Held by:* `receiptGate` in the portable organization coordinator and the
 receipt gate in the Cloudflare runtime's authorization path;

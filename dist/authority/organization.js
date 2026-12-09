@@ -463,18 +463,15 @@ export const createOrganizationCoordinator = (deps) => {
         });
         return ok(input.idempotencyKey, true);
     };
-    const activationRequest = async (input) => {
-        const principal = await resolvePrincipal({ kind: "fresh-evidence", evidence: input.evidence, operationId: "" });
-        if ("kind" in principal)
-            return { failure: principal };
-        const org = orgs.get(organizationId(input.organizationId));
+    const issueActivation = async (principal, organization, targetActorId) => {
+        const org = orgs.get(organization);
         if (org === undefined || principal.organizationId !== org.organizationId) {
             return { failure: { kind: "wrong-binding" } };
         }
         if (!principal.adminOfOrganization) {
             return { failure: { kind: "denied", detail: "the caller does not administer this organization" } };
         }
-        const target = org.actors.find((candidate) => candidate.actorId === input.actorId);
+        const target = org.actors.find((candidate) => candidate.actorId === targetActorId);
         if (target === undefined)
             return { failure: { kind: "invalid-command", detail: "unknown actor" } };
         if (target.disabled)
@@ -497,6 +494,22 @@ export const createOrganizationCoordinator = (deps) => {
         org.activationRequests.push(request);
         org.audit.push({ at: issuedAt, by: `${org.organizationId}/${principal.actorId}`, fact: `activation for actor ${target.actorId} issued` });
         return { requestId: request.requestId, secret, expiresAt: request.expiresAt };
+    };
+    const activationRequest = async (input) => {
+        const principal = await resolvePrincipal({ kind: "fresh-evidence", evidence: input.evidence, operationId: "" });
+        if ("kind" in principal)
+            return { failure: principal };
+        return issueActivation(principal, organizationId(input.organizationId), actorId(input.actorId));
+    };
+    /** The receipt-taking request: the claims name the already-linked
+     * administrator; the body names the pre-provisioned target. A new method
+     * rather than an optional field, so an older runtime refuses loudly
+     * instead of accepting host-asserted evidence. */
+    const activationRequestWithReceipt = async (input) => {
+        const principal = await resolvePrincipal({ kind: "fresh-receipt", receipt: input.receipt });
+        if ("kind" in principal)
+            return { failure: principal };
+        return issueActivation(principal, organizationId(input.organizationId), actorId(input.actorId));
     };
     const requestForSecret = async (secret) => {
         const secretHash = await sha256Hex(secret);
@@ -585,6 +598,7 @@ export const createOrganizationCoordinator = (deps) => {
     return {
         resolvePrincipal,
         activationRequest,
+        activationRequestWithReceipt,
         activationInspect,
         activationAccept,
         roster,

@@ -1,57 +1,49 @@
-# Activation evidence — request can take a receipt; accept keeps the exception
+# Activation evidence — request takes a receipt; accept keeps the exception
 
-**Status:** corrected by Quartermaster (2026-12-09); decision owed. The
-first reading — that a receipt cannot fit activation — is true of
-**accept**, not **request**. `ActivationRequestInput` and
-`ActivationAcceptInput` both still take host-asserted `PrincipalEvidence`.
+**Status:** the request half landed; the accept decision remains.
+`activationRequestWithReceipt` takes a verifier-minted fresh-evidence receipt
+naming the already-linked administrator, with the pre-provisioned target in
+the body. `activationAccept` keeps host-asserted evidence because the
+claimant has no link yet.
 
-## Request and accept are different
+## Why the split
 
-- **`activationRequest`**: the evidence names the **requester**, an
-  already-linked organization administrator; the body names the **target**
-  actor, which is pre-provisioned. The target has no link yet, but the
-  receipt would name the administrator's `(organizationId, actorId)`, so the
-  missing target link is irrelevant. A receipt can authorize the mint.
-- **`activationAccept`**: the evidence names the **claimant**, who has no
-  actor link yet; the secret names the target. A receipt cannot bind an
-  actor that does not exist, so the exception stays here until a token bound
-  to `(organizationId, subject)` exists.
+- **Request**: the requester is an already-linked administrator; the receipt
+  names `(organizationId, actorId)` and the body names the target. The
+  target's missing link is irrelevant.
+- **Accept**: the claimant has no actor link; a receipt cannot name it, so
+  the return-once secret is the gate.
 
-## Recommended shape (split)
+## What landed
 
-1. **Request takes a fresh receipt, as a new method.** A receipt-taking
-   variant, not an optional field: an older runtime would silently ignore an
-   optional field and keep accepting evidence, while a missing method fails
-   loudly. The portable coordinator and the Cloudflare runtime implement it
-   over the existing receipt gate (A18). This closes the consumer's
-   claim-mint shim with no new token and no new principal kind.
-2. **Accept keeps the stated exception** (`specs/authority.md` A16).
-3. **If accept is later closed, use a verifier-minted token bound to
-   `(organizationId, subject)`**, single-use and short-lived, again as a
-   new method — not option 1. Returning verified evidence on the assertion
-   result is convenience, not trust: the host can still present it as
-   `fresh-evidence`, so the last host-asserted path remains.
-4. **One shape for both** is possible with the token; the split is smaller
-   and more exact, and the request half is additive.
+- `activationRequestWithReceipt` on `AuthorityRuntime`, the portable
+  organization coordinator, and the Cloudflare runtime, over the existing
+  receipt gate (A18). A new method, not an optional field, so an older
+  runtime fails loudly rather than accepting host-asserted evidence.
+- Tests: a receipt authorizes the request and is spent once; a non-admin's
+  receipt is `denied`; another organization's receipt is `wrong-binding`; the
+  Cloudflare case accepts the minted secret end to end.
+- `specs/authority.md` A16 states the request/receipt and accept/evidence
+  split; A18 names acceptance as the exception.
 
-## Decision owed
+## Remaining decision (accept)
 
-Rick: take the split (request receipt now, accept exception), or the single
-token shape for both. The request half is an additive portable + runtime
-release (no interface-version break); the accept half is the interface
-decision. Quartermaster prefers the split.
+If acceptance is closed, use a verifier-minted token bound to
+`(organizationId, subject)`, single-use and short-lived, as a new method —
+not returning verified evidence on the assertion result. Returning evidence
+is convenience, not trust: the host can still present it as `fresh-evidence`,
+so the last host-asserted path remains.
 
 ## Done when
 
-- Request accepts a verifier-minted receipt through a method an older
-  runtime cannot silently ignore, proven red against host-asserted evidence;
-  the host no longer reconstructs evidence for the claim mint.
-- Accept either keeps the stated exception or gains the token, with its
-  refusals proven red.
-- Quartermaster records the adoption on its side.
+- The request half is released (a root additive tag and a runtime minor) and
+  Quartermaster adopts it.
+- Acceptance either keeps the stated exception or gains the token, with its
+  refusals proven red; the host no longer reconstructs activation evidence
+  for the request.
 
 ## Coordination
 
-Quartermaster is the first consumer (2026-12-09). Their claim-mint shim is
-the request half; the split closes it without a new token. The shape crosses
-a repository boundary, so it is ev-llc's seam under `FLEET-5`.
+Quartermaster is the first consumer (2026-12-09). The request half closes
+their claim-mint shim. The accept shape crosses a repository boundary, so it
+is ev-llc's seam under `FLEET-5`.
