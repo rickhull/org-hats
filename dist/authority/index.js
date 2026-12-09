@@ -24,4 +24,10 @@ export { defineWorld } from "./world.js";
 export { AIRLIFT, DANA_OKAFOR, FESTIVAL, FESTIVAL_BOOTH_COUNT, HARBOR_LOGISTICS, PROFESSIONAL_OPERATION, TWINS, } from "./twins.js";
 export { createInMemoryAuthority } from "./engine.js";
 export { assembleAccessClaims } from "./claims.js";
-export { ACCESS_ENVELOPE_FORMAT, ACCESS_ENVELOPE_VERSION, actorId, canonicalJson, epochSeconds, isFailed, operationId, organizationId, siteId, teamId, } from "../contract.js";
+export { ACCESS_ENVELOPE_FORMAT, ACCESS_ENVELOPE_VERSION, actorId, canonicalJson, epochSeconds, 
+// The receipt format, its parser, and its claims travel to any runtime that
+// mints or verifies one. A second runtime implements the same normative
+// interface, so the marker and the parser are shared rather than restated —
+// the format marker is the only thing keeping a receipt and an envelope out
+// of each other's verifier (plans/fresh_evidence_receipt.md).
+FRESH_RECEIPT_FORMAT, FRESH_RECEIPT_VERSION, isFailed, operationId, organizationId, parseFreshReceipt, siteId, teamId, } from "../contract.js";

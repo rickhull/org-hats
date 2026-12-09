@@ -122,4 +122,8 @@ export const INTEGRATION_ONLY: readonly IntegrationOnly[] = [
     id: id as SpecId,
     why: "the passkey ceremonies run in workerd; no portable runtime implements WebAuthn",
   })),
+  {
+    id: "W10",
+    why: "the user-verification flag is an authenticator fact only the Cloudflare mint sites observe; the portable engine mints receipts but never sees how a principal proved itself",
+  },
 ];

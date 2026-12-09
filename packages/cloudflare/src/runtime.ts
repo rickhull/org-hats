@@ -4,6 +4,8 @@ import {
   AUTHORITY_INTERFACE_VERSION,
   canonicalJson,
   commandPolicy,
+  FRESH_RECEIPT_FORMAT,
+  FRESH_RECEIPT_VERSION,
   isFailed,
   type AccessEnvelopeClaimsV1,
   type AccessFromEvidenceInput,
@@ -19,12 +21,15 @@ import {
   type AuthorityRuntime,
   type CommandResult,
   type ContextRequest,
+  type FreshReceiptClaimsV1,
   type HatSummary,
   type Failure,
+  type PrincipalEvidence,
   type RefreshInput,
   type RosterRead,
   type RosterRequest,
   type SignedAccessEnvelope,
+  type SignedFreshReceipt,
 } from "org-hats/authority";
 import {
   base64Decode,
@@ -203,14 +208,36 @@ import {
   type SealedProviderConfig,
 } from "./exchange";
 
+/** The exchange's outcome: verified evidence, and — when the subject is
+ * already a principal this authority can mint for — a fresh-evidence receipt
+ * minted at the site that did the verifying.
+ *
+ * The receipt is optional, and its absence is never an authorization answer.
+ * The exchange's product is verified evidence: a first login arrives before
+ * any principal link exists and spends that evidence on activation, so a
+ * missing link must not fail the exchange. No receipt simply means no step-up
+ * proof is on offer, and a fresh-mode command presented without one is
+ * refused by the command, which is where the answer belongs. */
+export type EvidenceFromProviderCodeOutcome =
+  | {
+      readonly ok: true;
+      readonly evidence: PrincipalEvidence;
+      readonly receipt?: SignedFreshReceipt;
+    }
+  | { readonly ok: false; readonly failure: Failure };
+
 /** The provider-callback exchange as the Worker serves it: resolve the
  * sealed provider configuration from the organization directory — there is
- * no global registry — then exchange the code for verified evidence. The
- * portable seam is untouched; this is runtime surface. */
+ * no global registry — then exchange the code for verified evidence, and mint
+ * a receipt for it. This runtime performed the discovery, the
+ * authorization-code POST, the JWKS fetch, and the ID-token verification, so
+ * it is the verifier here and minting is its privilege to exercise
+ * (plans/fresh_evidence_receipt.md). The portable seam is untouched; this is
+ * runtime surface. */
 export const evidenceFromProviderCode = async (
   env: Env,
   input: EvidenceFromProviderCodeInput,
-): Promise<EvidenceFromProviderCodeResult | { readonly ok: false; readonly failure: Failure }> => {
+): Promise<EvidenceFromProviderCodeOutcome> => {
   const organizationIds = (env.AUTHORITY_ORGANIZATION_IDS ?? "")
     .split(",")
     .map((id) => id.trim())
@@ -243,7 +270,15 @@ export const evidenceFromProviderCode = async (
       continue; // a configuration this runtime cannot read is not a match
     }
     if (config.issuer !== input.issuer || config.clientId !== input.clientId) continue;
-    return exchangeCodeForEvidence(input, config);
+    const exchanged = await exchangeCodeForEvidence(input, config);
+    if (!exchanged.ok) return exchanged;
+    const receipt = await mintFreshReceipt(env, {
+      operationId: input.operationId,
+      evidence: exchanged.evidence,
+    });
+    return isFailed(receipt)
+      ? { ok: true, evidence: exchanged.evidence }
+      : { ok: true, evidence: exchanged.evidence, receipt };
   }
   return {
     ok: false,
@@ -279,6 +314,140 @@ export const runtimeFor = async (env: Env): Promise<AuthorityRuntime> => {
   });
 };
 
+/** One call to a coordinator stub. Module scope rather than a closure: the
+ * receipt mint runs outside `createCloudflareRuntime` — it is not a runtime
+ * method — and must translate an unreachable coordinator into the same
+ * `unavailable` failure the runtime does. */
+const call = async <T>(
+  stub: DurableObjectStub,
+  method: "GET" | "POST",
+  path: string,
+  body?: unknown,
+): Promise<Envelope<T>> => {
+  try {
+    const response = await stub.fetch(`https://authority.internal${path}`, {
+      method,
+      ...(body === undefined
+        ? {}
+        : { headers: { "content-type": "application/json" }, body: JSON.stringify(body) }),
+    });
+    return (await response.json()) as Envelope<T>;
+  } catch (error) {
+    // A coordinator that cannot answer is `unavailable`, not an exception
+    // through the service binding. The portable seam returns failures.
+    return {
+      ok: false,
+      failure: {
+        kind: "unavailable",
+        detail: error instanceof Error ? error.message : "the coordinator is unavailable",
+      },
+    };
+  }
+};
+
+/** The principal link behind a piece of evidence, asked of every candidate
+ * organization. Module scope and shared, not copied: the mint resolves the
+ * same principal the session path resolves, so the ambiguity rule below is
+ * one control with two callers. */
+const resolveLink = async (
+  env: Env,
+  organizationIds: readonly string[],
+  evidence: { readonly provider: string; readonly subject: string },
+  preferredOrganizationId?: string,
+): Promise<{ readonly actorId: string; readonly organizationId: string; readonly disabled: boolean } | Failed> => {
+  const candidates = [...new Set([
+    ...(preferredOrganizationId === undefined ? [] : [preferredOrganizationId]),
+    ...organizationIds,
+  ])];
+  // The directory is not a registry: each organization holds its own
+  // links, so the only global view is to ask every candidate. One
+  // identity linked to two actors is a configuration fault, not a race
+  // to win — return it as `unavailable` rather than silently resolving
+  // whichever organization happened to be first.
+  const matches: { actorId: string; organizationId: string; disabled: boolean }[] = [];
+  for (const organizationId of candidates) {
+    const result = await call<{ actorId: string; disabled: boolean }>(
+      env.ORGANIZATION.get(env.ORGANIZATION.idFromName(organizationId)),
+      "GET",
+      `/resolve?provider=${encodeURIComponent(evidence.provider)}&subject=${encodeURIComponent(evidence.subject)}`,
+    );
+    if (result.ok && result.value !== undefined) {
+      matches.push({ actorId: result.value.actorId, organizationId, disabled: result.value.disabled });
+      continue;
+    }
+    if (result.failure?.kind !== "unauthenticated") return failed(result.failure ?? { kind: "unavailable" });
+  }
+  if (matches.length > 1) {
+    return failed({
+      kind: "unavailable",
+      detail: "the principal link is ambiguous across organizations",
+    });
+  }
+  const match = matches[0];
+  if (match === undefined) {
+    return failed({ kind: "unauthenticated", detail: "no principal link for this evidence" });
+  }
+  return match;
+};
+
+/** How long a minted receipt stands, in seconds. The portable engine's
+ * default, restated because the two runtimes implement one interface: a
+ * receipt authorizes one act, so its window is the step-up's rather than a
+ * session's. */
+export const FRESH_RECEIPT_LIFETIME_SECONDS = 300;
+
+/** Mint a single-use fresh-evidence receipt for a principal **this runtime
+ * has just verified**.
+ *
+ * Not a method on `AuthorityRuntime`, and it must not become one. A receipt
+ * means the issuer verified this principal moments ago, which holds only
+ * while the minter is the verifier; a mint a host could reach would sign
+ * host-asserted evidence into an issuer signature — a receipt-minting
+ * oracle, strictly worse than the `fresh-evidence` it replaces because the
+ * output looks authoritative (plans/fresh_evidence_receipt.md). So it is
+ * exported from this module for its two callers — the WebAuthn assertion and
+ * the provider exchange, the two sites that verify — and is never re-exported
+ * from the package index or hung on the Worker's binding surface.
+ *
+ * It applies the admission check issuance applies, so a receipt is never
+ * minted for an actor who could not be issued an envelope: a disabled actor
+ * cannot step up. The operation is not checked for existence — a Durable
+ * Object name always resolves — so the binding is attested as given and the
+ * verifier is what holds it. */
+export const mintFreshReceipt = async (
+  env: Env,
+  input: {
+    readonly operationId: string;
+    readonly evidence: PrincipalEvidence;
+  },
+): Promise<SignedFreshReceipt | Failed> => {
+  const resolved = await resolveLink(env, organizationDirectory(env), input.evidence);
+  if (isFailed(resolved)) return resolved;
+  if (resolved.disabled) return failed({ kind: "not-admitted", detail: "actor disabled" });
+  const signer = await signerFor(env);
+  const iat = now();
+  const claims: FreshReceiptClaimsV1 = {
+    v: FRESH_RECEIPT_VERSION,
+    interfaceVersion: AUTHORITY_INTERFACE_VERSION,
+    operationId: input.operationId,
+    principal: { organizationId: resolved.organizationId, actorId: resolved.actorId },
+    jti: `fr-${crypto.randomUUID()}`,
+    iat,
+    exp: iat + FRESH_RECEIPT_LIFETIME_SECONDS,
+    // The verifier's own facts, copied and never interpreted — the rule the
+    // envelope claims follow. A step-up consumer reads these to tell
+    // presence from verification.
+    ...(input.evidence.amr === undefined ? {} : { amr: [...input.evidence.amr] }),
+  };
+  return {
+    format: FRESH_RECEIPT_FORMAT,
+    v: FRESH_RECEIPT_VERSION,
+    keyId: signer.keyId,
+    claims,
+    signature: await signer.sign(canonicalJson(claims as never)),
+  };
+};
+
 export const createCloudflareRuntime = (options: CloudflareRuntimeOptions): AuthorityRuntime => {
   const { env, signer, keys, organizationIds } = options;
   const organization = (organizationId: string): DurableObjectStub =>
@@ -288,33 +457,6 @@ export const createCloudflareRuntime = (options: CloudflareRuntimeOptions): Auth
 
   const newActivationSecret = (): string =>
     base64UrlEncode(crypto.getRandomValues(new Uint8Array(16)));
-
-  const call = async <T>(
-    stub: DurableObjectStub,
-    method: "GET" | "POST",
-    path: string,
-    body?: unknown,
-  ): Promise<Envelope<T>> => {
-    try {
-      const response = await stub.fetch(`https://authority.internal${path}`, {
-        method,
-        ...(body === undefined
-          ? {}
-          : { headers: { "content-type": "application/json" }, body: JSON.stringify(body) }),
-      });
-      return (await response.json()) as Envelope<T>;
-    } catch (error) {
-      // A coordinator that cannot answer is `unavailable`, not an exception
-      // through the service binding. The portable seam returns failures.
-      return {
-        ok: false,
-        failure: {
-          kind: "unavailable",
-          detail: error instanceof Error ? error.message : "the coordinator is unavailable",
-        },
-      };
-    }
-  };
 
   const drain = async (operationId?: string, organizationId?: string): Promise<void> => {
     const jobs: Promise<unknown>[] = [];
@@ -326,41 +468,8 @@ export const createCloudflareRuntime = (options: CloudflareRuntimeOptions): Auth
   const resolve = async (
     evidence: { readonly provider: string; readonly subject: string },
     preferredOrganizationId?: string,
-  ): Promise<{ readonly actorId: string; readonly organizationId: string; readonly disabled: boolean } | Failed> => {
-    const candidates = [...new Set([
-      ...(preferredOrganizationId === undefined ? [] : [preferredOrganizationId]),
-      ...organizationIds,
-    ])];
-    // The directory is not a registry: each organization holds its own
-    // links, so the only global view is to ask every candidate. One
-    // identity linked to two actors is a configuration fault, not a race
-    // to win — return it as `unavailable` rather than silently resolving
-    // whichever organization happened to be first.
-    const matches: { actorId: string; organizationId: string; disabled: boolean }[] = [];
-    for (const organizationId of candidates) {
-      const result = await call<{ actorId: string; disabled: boolean }>(
-        organization(organizationId),
-        "GET",
-        `/resolve?provider=${encodeURIComponent(evidence.provider)}&subject=${encodeURIComponent(evidence.subject)}`,
-      );
-      if (result.ok && result.value !== undefined) {
-        matches.push({ actorId: result.value.actorId, organizationId, disabled: result.value.disabled });
-        continue;
-      }
-      if (result.failure?.kind !== "unauthenticated") return failed(result.failure ?? { kind: "unavailable" });
-    }
-    if (matches.length > 1) {
-      return failed({
-        kind: "unavailable",
-        detail: "the principal link is ambiguous across organizations",
-      });
-    }
-    const match = matches[0];
-    if (match === undefined) {
-      return failed({ kind: "unauthenticated", detail: "no principal link for this evidence" });
-    }
-    return match;
-  };
+  ): Promise<{ readonly actorId: string; readonly organizationId: string; readonly disabled: boolean } | Failed> =>
+    resolveLink(env, organizationIds, evidence, preferredOrganizationId);
 
   const adminOfOrganization = async (organizationId: string, actorId: string): Promise<boolean> => {
     const result = await call<{ admin: boolean }>(

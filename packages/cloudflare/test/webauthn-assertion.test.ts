@@ -11,11 +11,16 @@
 import { env } from "cloudflare:test";
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { AUTHORITY_INTERFACE_VERSION, isFailed } from "org-hats/authority";
+import {
+  AUTHORITY_INTERFACE_VERSION,
+  canonicalJson,
+  isFailed,
+  parseFreshReceipt,
+} from "org-hats/authority";
 import { verify } from "org-hats/access";
 import { CONFORMANCE_PRINCIPALS } from "org-hats/conformance";
 import { createCloudflareConformanceWorld } from "../src/conformance";
-import { signerFor, verificationKeys } from "../src/runtime";
+import { FRESH_RECEIPT_LIFETIME_SECONDS, signerFor, verificationKeys } from "../src/runtime";
 import { call, organizationBootstrap } from "./helpers";
 import type { Env } from "../src/env";
 import {
@@ -131,6 +136,11 @@ const registration = async (
   return { attestationObject: b64url(attestationObject), clientDataJSON: b64url(clientData) };
 };
 
+/** WebAuthn authenticator-data flags: user presence, and user verification
+ * when the device checked the person rather than only their presence. */
+const USER_PRESENT = 0x01;
+const USER_VERIFIED = 0x04;
+
 /** A signed assertion; every field the browser sends that the runtime reads. */
 const assertion = async (
   options: {
@@ -140,6 +150,10 @@ const assertion = async (
     readonly signCount?: number;
     readonly key: Passkey;
     readonly tamper?: boolean;
+    /** Whether the authenticator sets the UV flag. Default false: the
+     * options ask for verification as `"preferred"`, so presence-only is a
+     * real answer a device gives. */
+    readonly userVerified?: boolean;
   },
 ): Promise<{ authenticatorData: string; clientDataJSON: string; signature: string }> => {
   const clientData = new TextEncoder().encode(JSON.stringify({
@@ -150,7 +164,7 @@ const assertion = async (
   }));
   const authData = new Uint8Array([
     ...(await sha256(new TextEncoder().encode(options.rpId ?? RP_ID))),
-    0x01, 0, 0, 0, options.signCount ?? 0,
+    USER_PRESENT | (options.userVerified === true ? USER_VERIFIED : 0), 0, 0, 0, options.signCount ?? 0,
   ]);
   const signed = new Uint8Array([...authData, ...(await sha256(clientData))]);
   const raw = new Uint8Array((await crypto.subtle.sign(
@@ -264,6 +278,71 @@ describe("assertion login", () => {
     expect(verified.claims.actor.actorId).toBe(DANA);
     expect(verified.claims.amr).toEqual(["webauthn"]);
     expect(verified.claims.auth_time).toBeGreaterThan(0);
+  }, 60_000);
+
+  it("mints a fresh-evidence receipt when the authenticator verified the person [W10]", async () => {
+    const { secret } = await prepare("uv-mint");
+    const signer = await signerFor(env);
+    const keys = await verificationKeys(env, signer);
+    const key = await passkey(0xc1);
+    await enrolled(secret, key);
+
+    const options = await assertionOptions();
+    if (!options.ok) throw new Error("options failed");
+    const signed = await assertion({
+      challenge: options.challenge, key, signCount: 1, userVerified: true,
+    });
+    const before = Math.floor(Date.now() / 1000);
+    const issued = await assertLogin({ credentialId: b64url(key.credentialId), response: signed });
+    if (!issued.ok) throw new Error(`assertion failed: ${issued.failure.kind}`);
+
+    const receipt = issued.receipt;
+    expect(receipt, "a user-verified assertion mints a receipt").toBeDefined();
+    if (receipt === undefined) return;
+    const parsed = parseFreshReceipt(receipt);
+    if ("kind" in parsed) throw new Error(`the receipt did not parse: ${parsed.kind}`);
+
+    expect(parsed.claims.principal).toEqual({ organizationId: DANA_ORG, actorId: DANA });
+    expect(parsed.claims.operationId).toBe(OPERATION);
+    // the verifier's own fact, stated rather than inferred
+    expect(parsed.claims.amr).toEqual(["webauthn", "uv"]);
+    expect(parsed.claims.iat).toBeGreaterThanOrEqual(before);
+    expect(parsed.claims.exp - parsed.claims.iat).toBe(FRESH_RECEIPT_LIFETIME_SECONDS);
+
+    // the issuer signed it: a host forwards a receipt and cannot forge one
+    const verifyKey = keys.get(receipt.keyId);
+    expect(verifyKey, "the receipt names a distributed verification key").toBeDefined();
+    if (verifyKey === undefined) return;
+    const signatureHolds = await verifyKey.verify(
+      canonicalJson(parsed.claims as never),
+      receipt.signature,
+    );
+    expect(signatureHolds, "the receipt's signature verifies under the issuer's key").toBe(true);
+
+    // and the session records the same verification fact
+    const verified = await verify(issued.envelope as never, keys, {
+      now: Math.floor(Date.now() / 1000),
+      expectedOperationId: OPERATION,
+    });
+    if (isFailed(verified)) throw new Error(`envelope did not verify: ${verified.failure.kind}`);
+    expect(verified.claims.amr).toEqual(["webauthn", "uv"]);
+  }, 60_000);
+
+  it("mints nothing for a presence-only assertion, and still issues a session [W10]", async () => {
+    const { secret } = await prepare("up-only");
+    const key = await passkey(0xc2);
+    await enrolled(secret, key);
+
+    const options = await assertionOptions();
+    if (!options.ok) throw new Error("options failed");
+    const signed = await assertion({ challenge: options.challenge, key, signCount: 1 });
+    const issued = await assertLogin({ credentialId: b64url(key.credentialId), response: signed });
+    if (!issued.ok) throw new Error(`assertion failed: ${issued.failure.kind}`);
+
+    // A step-up that proves presence only is not a step-up, so there is no
+    // receipt — and the login it is not a step-up for still succeeds.
+    expect(issued.receipt, "a presence-only assertion mints no receipt").toBeUndefined();
+    expect(issued.envelope).toBeDefined();
   }, 60_000);
 
   it("refuses a replayed challenge after the first login succeeds [W3]", async () => {

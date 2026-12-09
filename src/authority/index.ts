@@ -89,6 +89,7 @@ export type {
   EpochSeconds,
   Failed,
   Failure,
+  FreshReceiptClaimsV1,
   GrantTarget,
   FailureKind,
   IdempotencyKey,
@@ -96,11 +97,13 @@ export type {
   JsonValue,
   OperationId,
   OrganizationId,
+  ParsedFreshReceipt,
   RefreshHandle,
   RefreshHandleOutcome,
   SiteBinding,
   SiteId,
   SignedAccessEnvelope,
+  SignedFreshReceipt,
   TeamId,
   Unbranded,
 } from "../contract.ts";
@@ -110,9 +113,17 @@ export {
   actorId,
   canonicalJson,
   epochSeconds,
+  // The receipt format, its parser, and its claims travel to any runtime that
+  // mints or verifies one. A second runtime implements the same normative
+  // interface, so the marker and the parser are shared rather than restated —
+  // the format marker is the only thing keeping a receipt and an envelope out
+  // of each other's verifier (plans/fresh_evidence_receipt.md).
+  FRESH_RECEIPT_FORMAT,
+  FRESH_RECEIPT_VERSION,
   isFailed,
   operationId,
   organizationId,
+  parseFreshReceipt,
   siteId,
   teamId,
 } from "../contract.ts";

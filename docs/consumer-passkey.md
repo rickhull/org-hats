@@ -142,12 +142,43 @@ response.signature        // all unpadded base64url
 After verifying the signature the runtime resolves the credential id across
 its organization directory, consumes the challenge in the operation, advances
 the stored sign counter at the organization that owns the credential, and
-returns `{ envelope, refresh }`. Two matches for one credential id are
+returns `{ envelope, refresh }` — plus a `receipt` when the authenticator
+verified the person (below). Two matches for one credential id are
 `unavailable`, never a guess. Issuance is the ordinary path:
 evidence is `provider: "webauthn"`, `subject: <credential id>`,
-`amr: ["webauthn"]`, and `auth_time` is the verification instant. A disabled
-actor is `not-admitted`; a revoked participation behaves as it does for a
-federated login.
+`amr: ["webauthn"]` — `["webauthn", "uv"]` when the authenticator set its
+user-verification flag — and `auth_time` is the verification instant. A
+disabled actor is `not-admitted`; a revoked participation behaves as it does
+for a federated login.
+
+## The step-up receipt
+
+A user-verified assertion also returns `receipt`, a signed, single-use,
+short-lived **fresh-evidence receipt**. It is the proof a fresh-mode command
+wants: forward it as `authorization: { kind: "fresh-receipt", receipt }` and
+do not read it, build it, or cache it. The runtime signs it, so the host
+cannot forge one — which is the whole point, and the reason the mint is not a
+method you can call.
+
+Three rules follow from what it is:
+
+- **It is absent for a presence-only assertion.** The ceremony asks for
+  verification as `"preferred"`, so an authenticator that can only prove
+  presence still logs in — and mints nothing, because a step-up that proves
+  presence alone is not a step-up. A host that wants the receipt on every
+  login asks the browser for `userVerification: "required"` and handles the
+  authenticators that then refuse.
+- **Its absence authorizes nothing and denies nothing.** The envelope beside
+  it still carries the session. A fresh-mode command presented without a
+  receipt is refused by the command, which is where that answer belongs.
+- **It is spent once, and soon.** It stands for five minutes and the first
+  command that presents it consumes it. Step up again for the next act rather
+  than holding one receipt across two.
+
+`amr` reaches you unchanged on both the envelope and the receipt. Read it to
+tell presence from verification; the values are this authority's opaque
+vocabulary, and `uv` says the device checked the person without saying
+whether that was a PIN, a face, or a fingerprint.
 
 ## Modern JSON serialization
 
@@ -294,13 +325,18 @@ claim-path guard, not before.
 
 ## What the runtime does not say
 
-The assertion carries the authenticator's user-verification flag, but the
-runtime does not infer it: `amr` is `["webauthn"]` whether the person
-verified with a PIN or biometric or only demonstrated presence.
-`userVerification` is `"preferred"` in the options. A consumer that needs
-step-up must not read one into the envelope; surfacing user verification as
-an additional `amr` value is an additive decision that waits for a consumer
-with that requirement.
+The runtime states the authenticator's user-verification flag and infers
+nothing beyond it. `amr` carries `uv` beside `webauthn` when the flag was
+set, and `webauthn` alone when the person only demonstrated presence — so
+the distinction is readable, and that is all it is. The flag does not say
+*how* the device checked, no `amr` value here claims a factor count, and
+`userVerification` stays `"preferred"` in the options, so verification is
+what the authenticator offered rather than something this surface demanded.
+
+A session is still not a step-up. An envelope carrying `uv` records how its
+login went; it does not authorize a fresh-mode act, however recent it looks.
+The receipt is the only value that does, and `auth_time` in an envelope
+remains a fact about the past rather than a freshness claim.
 
 ## Related
 

@@ -7,7 +7,7 @@
 
 import { env } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { AUTHORITY_INTERFACE_VERSION } from "org-hats/authority";
+import { AUTHORITY_INTERFACE_VERSION, canonicalJson, parseFreshReceipt } from "org-hats/authority";
 import { base64UrlEncode, utf8 } from "org-hats/access";
 import type { Env } from "../src/env";
 import {
@@ -17,7 +17,12 @@ import {
   resetExchangeCaches,
   type EvidenceFromProviderCodeInput,
 } from "../src/exchange";
-import { evidenceFromProviderCode } from "../src/runtime";
+import {
+  evidenceFromProviderCode,
+  FRESH_RECEIPT_LIFETIME_SECONDS,
+  signerFor,
+  verificationKeys,
+} from "../src/runtime";
 
 const ISSUER = "https://idp.example";
 const CLIENT_ID = "qm-host";
@@ -155,6 +160,28 @@ const DISCOVERY = {
   authorization_endpoint: AUTHORIZATION_URL,
   token_endpoint: TOKEN_URL,
   jwks_uri: `${ISSUER}/jwks`,
+};
+
+/** An organization holding the sealed provider configuration, its actors, and
+ * its principal links — the directory member the exchange resolves against. */
+const bootstrapIdpOrganization = async (
+  orgId: string,
+  actors: readonly { actorId: string; displayName?: string; disabled?: boolean }[],
+  principalLinks: readonly { provider: string; subject: string; actorId: string }[],
+): Promise<void> => {
+  const org = env.ORGANIZATION.get(env.ORGANIZATION.idFromName(orgId));
+  const bootstrapped = await org.fetch("https://authority.internal/bootstrap", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      organizationId: orgId,
+      actors,
+      principalLinks,
+      orgAdmins: [],
+      sealedIdpConfig: JSON.stringify(CONFIG),
+    }),
+  });
+  expect(bootstrapped.ok).toBe(true);
 };
 
 const serveIdp = (
@@ -350,6 +377,74 @@ describe("the provider-callback exchange", () => {
     if (!result.ok) return;
     expect(result.evidence.subject).toBe("subject-7");
     expect(result.evidence.authTime).toBe(authTime);
+    // This organization links no principal, which is a first login: the
+    // exchange's product is verified evidence, spent on activation, and the
+    // absent receipt is not an authorization answer.
+    expect(result.receipt, "an unlinked subject mints no receipt").toBeUndefined();
+  });
+
+  it("mints a fresh-evidence receipt for a linked subject", async () => {
+    const { jwk, sign } = await providerKeys();
+    const authTime = nowSeconds() - 30;
+
+    const orgId = "org-exchange-mint";
+    const actorId = "actor-exchange";
+    await bootstrapIdpOrganization(orgId, [{ actorId, displayName: "Dana Okafor" }], [
+      { provider: ISSUER, subject: "subject-7", actorId },
+    ]);
+
+    served = serveIdp([{ keys: [jwk] }], await sign(claims(["pwd"], authTime)));
+    const testEnv = { ...env, AUTHORITY_ORGANIZATION_IDS: orgId } as Env;
+    const before = nowSeconds();
+    const result = await evidenceFromProviderCode(testEnv, input());
+    if (!result.ok) throw new Error(`the exchange failed: ${result.failure.kind}`);
+
+    const receipt = result.receipt;
+    expect(receipt, "a linked subject mints a receipt").toBeDefined();
+    if (receipt === undefined) return;
+    const parsed = parseFreshReceipt(receipt);
+    if ("kind" in parsed) throw new Error(`the receipt did not parse: ${parsed.kind}`);
+
+    expect(parsed.claims.principal).toEqual({ organizationId: orgId, actorId });
+    expect(parsed.claims.operationId).toBe("op-9f2e6ad4");
+    // the provider's own methods, copied and never interpreted
+    expect(parsed.claims.amr).toEqual(["pwd"]);
+    expect(parsed.claims.iat).toBeGreaterThanOrEqual(before);
+    expect(parsed.claims.exp - parsed.claims.iat).toBe(FRESH_RECEIPT_LIFETIME_SECONDS);
+
+    // this runtime verified the ID token, so this runtime's key signed the
+    // receipt: the host forwards it and cannot forge one
+    const signer = await signerFor(env);
+    const keys = await verificationKeys(env, signer);
+    const verifyKey = keys.get(receipt.keyId);
+    expect(verifyKey, "the receipt names a distributed verification key").toBeDefined();
+    if (verifyKey === undefined) return;
+    const signatureHolds = await verifyKey.verify(
+      canonicalJson(parsed.claims as never),
+      receipt.signature,
+    );
+    expect(signatureHolds, "the receipt's signature verifies under the issuer's key").toBe(true);
+  });
+
+  it("mints nothing for a disabled actor, and still returns the verified evidence [W10]", async () => {
+    const { jwk, sign } = await providerKeys();
+    const orgId = "org-exchange-disabled";
+    const actorId = "actor-exchange";
+    await bootstrapIdpOrganization(
+      orgId,
+      [{ actorId, displayName: "Dana Okafor", disabled: true }],
+      [{ provider: ISSUER, subject: "subject-7", actorId }],
+    );
+
+    served = serveIdp([{ keys: [jwk] }], await sign(claims(["pwd"], nowSeconds() - 30)));
+    const testEnv = { ...env, AUTHORITY_ORGANIZATION_IDS: orgId } as Env;
+    const result = await evidenceFromProviderCode(testEnv, input());
+    if (!result.ok) throw new Error(`the exchange failed: ${result.failure.kind}`);
+
+    // The mint applies the admission check issuance applies: an actor who
+    // could not be issued an envelope cannot step up either.
+    expect(result.receipt, "a disabled actor mints no receipt").toBeUndefined();
+    expect(result.evidence.subject).toBe("subject-7");
   });
 
   it("requires the OIDC issued-at claim", async () => {

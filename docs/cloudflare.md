@@ -108,7 +108,9 @@ installed through organization bootstrap as `sealedIdpConfig`, first
 organization in the directory whose configuration matches), performs
 discovery, the authorization-code POST, and ID-token verification
 (ES256/RS256; `iss`, `aud`, `nonce`, `exp` checked after the signature),
-and returns typed `PrincipalEvidence` or a closed failure:
+and returns typed `PrincipalEvidence` — with a minted `receipt` beside it
+when the subject is already a linked principal, this runtime being the
+verifier — or a closed failure:
 `unauthenticated` for anything the provider or token got wrong,
 `unavailable` for a provider that could not be reached, `invalid-command`
 for malformed input. Issuance stays `accessFromEvidence` — evidence in,
@@ -286,10 +288,14 @@ stores only the digest.
   the challenge in the operation, advances the sign counter at the owning
   organization, and issues `{ envelope, refresh }` through the ordinary
   session path. Evidence is `provider: "webauthn"`,
-  `subject: <credential id>`, `amr: ["webauthn"]`, with the verification
+  `subject: <credential id>`, `amr: ["webauthn"]` — `["webauthn", "uv"]` when
+  the authenticator set its user-verification flag — with the verification
   instant as `auth_time`. Issuance is the same gate a federated login
   reaches: a disabled actor is `not-admitted`, and a revoked participation
-  behaves as it does today.
+  behaves as it does today. A user-verified assertion also returns
+  `receipt`, a signed single-use fresh-evidence receipt minted here because
+  this runtime is the verifier; a presence-only assertion returns none
+  (`specs/passkeys.md` W10).
 
 Challenge consumption and counter advancement are separate coordinator
 acts. The operation's consume is the replay control; the organization's

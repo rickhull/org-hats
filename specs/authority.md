@@ -85,9 +85,10 @@ never interpreted by authority. Absence is carried as absence. Refresh
 establishes current authorization eligibility (A13), not a renewed
 authentication event; neither `iat` nor refresh time is evidence about
 `auth_time`. The Cloudflare runtime's passkey evidence states exactly what
-the ceremony proved — `amr: ["webauthn"]` and the verification instant as
-`auth_time` — and does not infer user verification from the authenticator
-flags.
+the ceremony proved — `amr: ["webauthn"]`, with `uv` beside it when the
+authenticator set its user-verification flag, and the verification instant as
+`auth_time`. The flag is stated, never interpreted: `uv` does not say how the
+device checked the person and claims no factor count.
 
 *Held by:* both engines copy the facts without reading their values;
 refresh records carry them through the chain; `OH-AUTH-06`.

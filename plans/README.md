@@ -20,5 +20,5 @@ inventory. History stays in Git.
 
 | Topic | What it owns | Disposition |
 | --- | --- | --- |
-| [`fresh_evidence_receipt.md`](fresh_evidence_receipt.md) | Signed single-use fresh-evidence receipts, the interface-5 bump, and the `userVerified` demand | Shape adopted 2026-12-08; first slice queued in now |
+| [`fresh_evidence_receipt.md`](fresh_evidence_receipt.md) | Signed single-use fresh-evidence receipts, the interface-5 bump, and the `userVerified` demand | Portable verifier and both producers landed 2026-12-08; Cloudflare verifier, the bump, and the tag owed |
 | [`snapshot_cache.md`](snapshot_cache.md) | Trigger-backed, model-scoped operation snapshot cache; design and performance evidence | Deferred until consumer scale or measured latency warrants it; queued in later |

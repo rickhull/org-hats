@@ -21,10 +21,11 @@ import {
   isFailed,
   type AccessIssue,
   type Failure,
+  type SignedFreshReceipt,
 } from "org-hats/authority";
 import { base64UrlDecode, utf8 } from "org-hats/access";
 import type { Env } from "./env";
-import { activationSecretHash, organizationDirectory, runtimeFor } from "./runtime";
+import { activationSecretHash, mintFreshReceipt, organizationDirectory, runtimeFor } from "./runtime";
 import {
   parseAttestationObject,
   parseAuthenticatorData,
@@ -409,8 +410,34 @@ export interface CredentialFromAssertionInput {
   };
 }
 
+/** The `amr` value for an assertion the authenticator user-verified — a PIN,
+ * a biometric, or whatever else the device checked. It is deliberately not an
+ * RFC 8176 registered value, as `webauthn` beside it is not: the registry has
+ * no term for "the device verified the person, and did not say how", and the
+ * nearest candidates each assert more than the flag established — `user` is
+ * presence, which an assertion already demonstrates, and `mfa` claims a
+ * factor count this surface never counted. `amr` travels as opaque strings
+ * copied and never interpreted, so the honest value names the flag that was
+ * set and nothing further. */
+export const WEBAUTHN_USER_VERIFIED_AMR = "uv";
+
 export type CredentialFromAssertionResult =
-  | ({ readonly ok: true } & AccessIssue)
+  | ({
+      readonly ok: true;
+      /** A fresh-evidence receipt, present when the authenticator
+       * user-verified the person — the step-up proof, minted by the verifier
+       * (plans/fresh_evidence_receipt.md).
+       *
+       * Absent for a presence-only assertion, which is a login and not a
+       * step-up. The absence denies nothing by itself: the envelope beside it
+       * still carries the session, and a fresh-mode command presented without
+       * a receipt is refused by the command. A host that needs the receipt on
+       * every login requests `userVerification: "required"` in the ceremony;
+       * this surface leaves the options at `"preferred"`, so demanding
+       * verification here would lock out an authenticator that can only prove
+       * presence. */
+      readonly receipt?: SignedFreshReceipt;
+    } & AccessIssue)
   | { readonly ok: false; readonly failure: Failure };
 
 /** Mint the assertion ceremony. The challenge is single-use and carries the
@@ -577,18 +604,38 @@ export const credentialFromAssertion = async (
     return failed(advanceBody.failure ?? { kind: "unavailable", detail: "organization is unreachable" });
   }
 
+  // The authenticator's user-verification flag, stated rather than inferred.
+  // A presence-only assertion still logs in — the options ask for
+  // verification as `"preferred"`, so demanding it here would lock out an
+  // authenticator that cannot do it — but only a verified one mints a
+  // receipt: a step-up that proves presence alone is not a step-up
+  // (plans/fresh_evidence_receipt.md).
+  const evidence = {
+    provider: "webauthn",
+    subject: input.credentialId,
+    amr: authenticator.userVerified ? ["webauthn", WEBAUTHN_USER_VERIFIED_AMR] : ["webauthn"],
+    authTime: Math.floor(Date.now() / 1000),
+  };
+
   const issued = await (await runtimeFor(env)).accessFromEvidence({
     interfaceVersion: AUTHORITY_INTERFACE_VERSION,
     operationId: input.operationId,
-    evidence: {
-      provider: "webauthn",
-      subject: input.credentialId,
-      amr: ["webauthn"],
-      authTime: Math.floor(Date.now() / 1000),
-    },
+    evidence,
   });
   if (isFailed(issued)) return failed(issued.failure);
-  return { ok: true, envelope: issued.envelope, refresh: issued.refresh };
+  if (!authenticator.userVerified) {
+    return { ok: true, envelope: issued.envelope, refresh: issued.refresh };
+  }
+  // This runtime verified the assertion: a signature over a challenge it
+  // minted, against a credential key in its own storage. It is the verifier,
+  // so minting here is its privilege to exercise.
+  const receipt = await mintFreshReceipt(env, {
+    operationId: input.operationId,
+    evidence,
+  });
+  return isFailed(receipt)
+    ? { ok: true, envelope: issued.envelope, refresh: issued.refresh }
+    : { ok: true, envelope: issued.envelope, refresh: issued.refresh, receipt };
 };
 
 const base64UrlOf = (bytes: Uint8Array): string => {

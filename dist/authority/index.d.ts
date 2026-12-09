@@ -12,5 +12,5 @@ export { createInMemoryAuthority } from "./engine.js";
 export { assembleAccessClaims } from "./claims.js";
 export type { AccessClaimsInput, AuthenticationFacts } from "./claims.js";
 export type { ClockLike, InMemoryAuthorityConfig, InMemoryAuthorityHandle, SignerLike, VerificationKeyMaterial, } from "./engine.js";
-export type { AccessEnvelopeClaimsV1, ActorId, EpochSeconds, Failed, Failure, GrantTarget, FailureKind, IdempotencyKey, IssuerInterfaceVersion, JsonValue, OperationId, OrganizationId, RefreshHandle, RefreshHandleOutcome, SiteBinding, SiteId, SignedAccessEnvelope, TeamId, Unbranded, } from "../contract.js";
-export { ACCESS_ENVELOPE_FORMAT, ACCESS_ENVELOPE_VERSION, actorId, canonicalJson, epochSeconds, isFailed, operationId, organizationId, siteId, teamId, } from "../contract.js";
+export type { AccessEnvelopeClaimsV1, ActorId, EpochSeconds, Failed, Failure, FreshReceiptClaimsV1, GrantTarget, FailureKind, IdempotencyKey, IssuerInterfaceVersion, JsonValue, OperationId, OrganizationId, ParsedFreshReceipt, RefreshHandle, RefreshHandleOutcome, SiteBinding, SiteId, SignedAccessEnvelope, SignedFreshReceipt, TeamId, Unbranded, } from "../contract.js";
+export { ACCESS_ENVELOPE_FORMAT, ACCESS_ENVELOPE_VERSION, actorId, canonicalJson, epochSeconds, FRESH_RECEIPT_FORMAT, FRESH_RECEIPT_VERSION, isFailed, operationId, organizationId, parseFreshReceipt, siteId, teamId, } from "../contract.js";

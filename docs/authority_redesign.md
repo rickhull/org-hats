@@ -389,11 +389,18 @@ A local credential is a principal link like any other —
   path, format, or authenticator model is demanded. A device-fleet policy
   is a deployment concern that returns only with a concrete consumer
   need.
-- **User verification is preferred, not inferred.** The ceremony asks for
-  `userVerification: "preferred"`; the runtime records `amr: ["webauthn"]`
-  and does not promote the authenticator's user-verification flag into
-  `amr`. A consumer that needs to distinguish step-up is an additive `amr`
-  value, decided with that consumer rather than guessed here.
+- **User verification is preferred, stated, and not inferred.** The ceremony
+  asks for `userVerification: "preferred"`, so a presence-only authenticator
+  still logs in. The runtime states the flag it received — `amr` carries `uv`
+  beside `webauthn` when it was set — and infers nothing further: `uv` does
+  not say whether a PIN, a face, or a fingerprint did the checking, and no
+  value here claims a factor count. The value was decided with the consumer
+  that needed it (Quartermaster, 2026-12-08) rather than guessed, and it is
+  deliberately outside RFC 8176, as `webauthn` beside it is: the registry has
+  no term for "the device verified the person, and did not say how".
+  The flag also gates the step-up mint — only a user-verified assertion
+  yields a fresh-evidence receipt (`specs/passkeys.md` W10), because a
+  step-up that proves presence alone is not a step-up.
 - **No runtime dependency, and the library door stays ajar.** The CBOR
   subset, authenticator-data parsing, DER signature conversion, and COSE
   key mapping are written here, with every cryptographic operation left to

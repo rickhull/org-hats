@@ -77,6 +77,19 @@ The result is either `{ ok: true, evidence }` with a `PrincipalEvidence`
 token carried), or `{ ok: false, failure }` from the closed taxonomy.
 Issuance is the next call: `accessFromEvidence(evidence)`.
 
+A successful result also carries `receipt` when the subject is already a
+principal of an organization in the directory: a signed, single-use,
+short-lived fresh-evidence receipt, minted here because this runtime did the
+verifying — discovery, the code POST, JWKS, and the ID token. Forward it as
+`authorization: { kind: "fresh-receipt", receipt }` for an act that demands
+fresh evidence; do not read or rebuild it.
+
+Its absence is not an authorization answer. A first login arrives before any
+principal link exists and spends its evidence on activation, so a missing
+link leaves the exchange successful and the receipt simply absent. A
+fresh-mode command presented without a receipt is refused by the command,
+which is where that answer belongs.
+
 The authority finds the sealed registration by matching `issuer` and
 `clientId` across its organization directory.  There is no global registry.
 A missing or mismatched registration is `unauthenticated`, not a guess.

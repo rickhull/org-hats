@@ -22,14 +22,19 @@ import {
   type JsonValue,
 } from "org-hats/authority";
 import type { Env } from "./env";
+// `mintFreshReceipt` is deliberately not imported here. The mint is a
+// privilege of a verifier, and this file is the host-facing binding surface:
+// a mint reachable from it would sign host-asserted evidence into an issuer
+// signature (plans/fresh_evidence_receipt.md).
 import {
   evidenceFromProviderCode,
   organizationDirectory,
   runtimeFor,
   serializedVerificationKeys,
   signerFor,
+  type EvidenceFromProviderCodeOutcome,
 } from "./runtime";
-import type { EvidenceFromProviderCodeInput, EvidenceFromProviderCodeResult } from "./exchange";
+import type { EvidenceFromProviderCodeInput } from "./exchange";
 import {
   credentialFromAssertion,
   credentialFromRegistration,
@@ -143,7 +148,7 @@ export class AuthorityRuntimeEntrypoint extends WorkerEntrypoint<Env> implements
   /** The provider-callback exchange: typed, verified evidence for the code
    * the caller's callback holds, or a closed failure. Issuance stays
    * `accessFromEvidence`. */
-  evidenceFromProviderCode(input: EvidenceFromProviderCodeInput): Promise<EvidenceFromProviderCodeResult> {
+  evidenceFromProviderCode(input: EvidenceFromProviderCodeInput): Promise<EvidenceFromProviderCodeOutcome> {
     return evidenceFromProviderCode(this.env, input);
   }
   /** Mint the passkey ceremony options against an activation request. The

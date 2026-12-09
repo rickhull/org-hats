@@ -1,12 +1,16 @@
-# Fresh-evidence receipts — portable verification landed, producers owed
+# Fresh-evidence receipts — both producers mint, the Cloudflare verifier owed
 
 **Landed 2026-12-08**: the receipt type and parser, the third authorization
 kind, the portable verification gate, the positive case proven red before it
-was green, and the seven refusal cases each proven by removing its own
-control. Still owed: both producers must mint receipts, the interface bump,
-and the `userVerified` demand. Until a producer mints one, nothing in the
-system issues a receipt — the verifier is in place and unused, which is the
-intended order.
+was green, and the refusal cases each proven by removing its own control.
+**Both producers now mint**, and the `userVerified` demand landed with the
+assertion mint.
+
+Still owed, and in this order: the **Cloudflare receipt verifier** — until it
+exists the consumer's deployment can mint a receipt it cannot spend, which is
+why their pin does not move — then the 4 → 5 interface bump with its
+version-refusal case, the receipt in the authority seam of
+`docs/authority_redesign.md`, and a `v5.0.0` tag.
 
 **The refusal evidence.** Each control was disabled, the suite run, and the
 file restored byte-for-byte; every case failed with its control gone and
@@ -23,11 +27,44 @@ passes with it restored. No case was vacuous:
 | receipt format marker | the two signed formats are not interchangeable |
 | envelope format marker | the two signed formats are not interchangeable |
 
-A note on the proof harness, because it nearly produced a false result: the
-first version parsed `node --test` output without stripping ANSI colour and
-matched nothing, reporting a genuine control as unproven. It now aborts when
-it parses no cases at all, since a parser that silently matches nothing and
-a control that genuinely does not hold look identical in the output.
+The producer mints add five more, proven the same way against the Cloudflare
+suite (`pnpm check:cloudflare`, 190 cases). Each removal produced exactly one
+failure, and the message named the control rather than a shared `denied`:
+
+| Control removed | Case that failed |
+| --- | --- |
+| the assertion-site mint | a user-verified assertion mints a receipt |
+| the exchange-site mint | a linked subject mints a receipt |
+| the `userVerified` gate on minting | a presence-only assertion mints no receipt |
+| the `uv` value in `amr` | `['webauthn']` where `['webauthn', 'uv']` was wanted |
+| the mint's admission check | a disabled actor mints no receipt |
+
+One control was deliberately **not** proven by removal, because there is
+nothing to remove: the two runtimes sign byte-identical payloads by
+construction. The portable mint signs `canonicalJson(asJson(claims))` and the
+Cloudflare mint `canonicalJson(claims as never)`, and `asJson` is a pure cast
+(`src/contract.ts:667`) — so the expressions are the same expression. A test
+asserting the Cloudflare signature over the Cloudflare canonicalization would
+only agree with itself; the real cross-runtime check is the Cloudflare
+verifier accepting a portably-minted receipt, and it arrives with that slice.
+
+A note on the proof harness, because it nearly produced a false result. The
+first version scraped `node --test`'s human `spec` reporter, matched nothing
+once ANSI colour appeared, and reported a genuine control as unproven. Two
+lessons, in order of importance:
+
+- **Parse a machine reporter, not a presentation one.**
+  `node --test --test-reporter=tap` emits TAP 13, which is stable,
+  documented, and colourless by construction — and is what Node selects for
+  a non-TTY unless `FORCE_COLOR` overrides it, which it does in this
+  environment. Stripping ANSI only buys survival until the next formatting
+  change.
+- **A verification harness must assert that it parsed something.** Matching
+  zero cases and finding zero controls are indistinguishable in the output,
+  and the first reads as a finding. The script now aborts when the baseline
+  parses no cases at all. This is the same defect as a test asserting the
+  string it just wrote: the tool agrees with the author instead of
+  reporting the system.
 
 The last two are the pair worth keeping: a receipt and an envelope are signed
 with the same key, so the format marker is the only thing between them and
@@ -67,9 +104,11 @@ Two limits recorded rather than hidden:
   restore. A restored snapshot forgets which receipts were spent, bounding
   a replay to one use inside a receipt's own lifetime. The deployed runtime
   holds this in a table.
-- **No producer mints a receipt yet**, so `fresh-evidence` remains the only
-  working fresh path and "fresh" still names two trust levels. That closes
-  when both producers mint.
+- ~~**No producer mints a receipt yet.**~~ Closed 2026-12-08: both producers
+  mint. The remaining asymmetry is the other end — the Cloudflare runtime
+  mints receipts and still refuses the kind by name, so in that deployment a
+  receipt is minted and unspendable. Narrower than the old limit and visible
+  by design, but it is why the consumer's pin holds.
 
 Fresh-mode commands demand `authorization.kind === "fresh-evidence"`, and
 that kind carries a `PrincipalEvidence` struct the host fills in
@@ -189,15 +228,63 @@ command handler. Both producers mint one. Nothing is built yet.
   move yet. Found because `pnpm check` does not typecheck that package and
   only `pnpm verify` does; the first two receipt commits were pushed with
   its typecheck broken.
-- **The fresh path demands `userVerified` and says so in `amr`.** Today the
-  options request `userVerification: "preferred"`, the assertion checks
-  `userPresent` and never `userVerified`, and `amr` stays `["webauthn"]`
-  either way (`packages/cloudflare/src/webauthn.ts:253`, `:531`). That was
-  deliberate, awaiting a consumer with a step-up requirement
-  (`docs/consumer-passkey.md` § What the runtime does not say,
-  `docs/authority_redesign.md:392`); Quartermaster is that consumer and has
+- **The receipt is optional at both sites, and its absence is never an
+  authorization answer.** Decided 2026-12-08 while landing the producers,
+  because both sites have a legitimate success that mints nothing and
+  neither may fail for it.
+
+  The assertion's is the `userVerified` demand: the options ask for
+  verification as `"preferred"`, so a presence-only authenticator must still
+  log in — demanding verification at the mint site would turn a step-up
+  feature into a lockout. The exchange's is the first login: it succeeds
+  before any principal link exists, and its evidence is what activation
+  consumes, so an unresolvable principal must not fail the exchange.
+
+  So one rule covers both: **a receipt is present when this runtime verified
+  the principal and could mint for it; otherwise it is absent, and nothing is
+  denied by the absence.** Fail-closed is preserved because no receipt means
+  no fresh-mode authorization — the refusal comes from the command, which is
+  where the answer belongs. The rejected alternative was failing the call on
+  a mint failure, which would make a transient coordinator error deny a login
+  on the only path Quartermaster has.
+- **The `amr` value for user verification is `uv`.** Decided 2026-12-08;
+  `docs/consumer-passkey.md` had deferred it to the first consumer with a
+  step-up requirement, and Quartermaster accepted the demand.
+
+  It is deliberately not an RFC 8176 registered value, as `webauthn` beside
+  it is not. The registry has no term for "the device verified the person,
+  and did not say how", and the near candidates each assert more than the
+  flag established: `user` is a presence test, which an assertion already
+  demonstrates, and `mfa` claims a factor count this surface never counted.
+  `amr` travels as opaque strings copied and never interpreted, so the
+  honest value names the flag that was set and stops there. It rides the
+  envelope as well as the receipt, so a session also records how its login
+  went — which is a fact about the past, not a freshness claim.
+- **The Cloudflare mint shares the directory resolver rather than copying
+  it.** `call` and the principal-link resolution moved from closures inside
+  `createCloudflareRuntime` to module scope as `resolveLink`, because the
+  mint runs outside the runtime — it is not a runtime method — and the
+  cross-organization ambiguity rule (`unavailable`, never a guess) must be
+  one control with two callers. A copied resolver is the shape the shared
+  `isFreshAuthorization` fix already corrected once on the portable side.
+- **The mint does not check that the operation exists.** The portable mint
+  does, from `ops`; a Durable Object name always resolves, so there is no
+  equivalent cheap read. The binding is attested as given and the verifier is
+  what holds it — which is consistent with where the binding is checked
+  anyway, and is one more thing the Cloudflare verifier slice owes.
+- **The fresh path demands `userVerified` and says so in `amr`.** Landed
+  2026-12-08. The assertion checked `userPresent` and never `userVerified`,
+  and `amr` stayed `["webauthn"]` either way — deliberate, awaiting a
+  consumer with a step-up requirement; Quartermaster is that consumer and
   accepted the demand as part of the shape. A step-up that proves presence
   only is not a step-up.
+
+  The demand lands at the **mint**, not at the login: the options still
+  request `userVerification: "preferred"`, so a presence-only assertion
+  issues a session and mints nothing. Demanding verification at the login
+  would make a step-up feature a lockout for authenticators that cannot do
+  it, and the options are the host's lever for requiring it — the docs now
+  say so rather than deferring the value.
 - **The subject is not stable.** The webauthn subject is the credential id,
   so an identity reset re-enrols under a new subject and a new link (W6).
   Quartermaster's recycle flow does this routinely between exercises. The
@@ -239,31 +326,50 @@ only after it is green:
    `denied: fresh receipts are not verified by this runtime` against the
    declared-but-unverified seam, then passed against `receiptGate`.
 3. ~~**Implement until it is green.**~~ Done for the portable verifier.
-   The producers are the next slice.
 4. ~~**Then the refusal cases, each proven by removing its own control.**~~
    Done; the evidence table is above.
+5. ~~**Both producers mint.**~~ Done 2026-12-08: the assertion site with
+   the `userVerified` demand and `uv` in `amr`, the exchange site beside
+   the ID-token verification it already performed, each control proven by
+   removal against the Cloudflare suite.
 
-Two cases from Quartermaster's fourth question remain, both belonging to
-later slices because nothing to test exists yet:
+What remains, in this order: the **Cloudflare receipt verifier** — the
+portable gate's checks port across, but single-use there means durable
+storage in a Durable Object, so the slice carries a schema bump,
+export/restore handling, and restore-matrix coverage — then the 4 → 5
+interface bump with its version-refusal case, the receipt in the authority
+seam of `docs/authority_redesign.md`, and a `v5.0.0` tag. Nothing tags
+before the verifier exists: a receipt the consumer's deployment cannot
+spend is not a release.
+
+One case from Quartermaster's fourth question remains, because nothing to
+test exists yet:
 
 - A command declaring interface version 4 is refused as
   `wrong-interface-version` — with the bump, not before.
-- An assertion without `userVerified` does not mint a fresh receipt — with
-  the producer that mints.
+
+The other landed with the producers: a presence-only assertion mints no
+receipt, proven by removing the `userVerified` gate on minting.
 
 ## Done when
 
-- Both producers mint receipts; no fresh-mode command accepts an unproven
-  `PrincipalEvidence`.
+- ~~Both producers mint receipts;~~ landed 2026-12-08. No fresh-mode
+  command accepts an unproven `PrincipalEvidence` — still open: the
+  `fresh-evidence` kind resolves host-asserted evidence today
+  (`isFreshAuthorization` accepts either kind), and refusing it is an
+  interface change that goes through the re-review below, not something
+  the mints settled.
 - `AUTHORITY_INTERFACE_VERSION` is 5, `bin/check` and `pnpm verify` pass,
   and `dist/` is rebuilt and handed back with `src/`.
 - The conformance cases above are in the suite, each shown red before its
-  implementation.
+  implementation. The portable and producer cases are; the
+  version-refusal case arrives with the bump.
 - `docs/authority_redesign.md` carries the receipt in the authority seam,
   and `specs/passkeys.md` and `specs/authority.md` carry its invariants with
-  ids.
-- `docs/consumer-passkey.md` § What the runtime does not say no longer
-  defers the `amr` value, because it has landed.
+  ids. `specs/passkeys.md` W10 landed 2026-12-08; the authority seam and
+  the authority-side invariant are the verifier and bump slices' to write.
+- ~~`docs/consumer-passkey.md` § What the runtime does not say no longer
+  defers the `amr` value, because it has landed.~~ Closed 2026-12-08.
 - Quartermaster has re-reviewed the interface change — the v4.0.0 surface is
   frozen at its tags and a non-additive change is re-reviewed with the
   consumer, not merely announced — and a `v5.0.0` tag exists for them to pin.
@@ -274,5 +380,9 @@ Quartermaster is the requesting consumer and adopts by pin
 (`specs/login.md` there records the accepted version; their
 `plans/enroll_button.md` holds the step-up stop and `plans/go_live.md` the
 goal that surfaced it). They verified this repository at `a2bc5f2` before
-recording our assessment. The interface change crosses a repository
-boundary, so it is ev-llc's seam to know about under `FLEET-5`.
+recording our assessment. Their 2026-12-08 replies settled the shape
+questions from their side — both verifying sites mint, the org-scoped
+binding answer, no interim — and they recorded both on their side that
+evening, closing the thread until `v5.0.0`: they take the pin and the host
+slice together when the verifier lands. The interface change crosses a
+repository boundary, so it is ev-llc's seam to know about under `FLEET-5`.

@@ -131,10 +131,12 @@ disappears.
 
 A verified assertion resolves a principal link `(provider: "webauthn",
 subject: <credential id>)` and issues through the same session path as a
-federated login: `amr: ["webauthn"]`, `auth_time` at the verification
-instant, the ordinary `not-admitted` and revocation gates. The runtime holds
-no cookie, writes no browser state, and does not promote the authenticator's
-user-verification flag into `amr`.
+federated login: `amr: ["webauthn"]` — `["webauthn", "uv"]` when the
+authenticator set its user-verification flag — `auth_time` at the
+verification instant, the ordinary `not-admitted` and revocation gates. The
+runtime holds no cookie and writes no browser state. The flag is stated and
+nothing is inferred from it: `uv` records that the device checked the person,
+not how, and no value here claims a factor count.
 
 *Held by:* the assertion `[W8]` end-to-end issuance test; the shared
 `accessFromEvidence` path both login methods reach.
@@ -155,3 +157,19 @@ already carry base64url `challenge` and `rpId`, so
 `user.id` back to the actor id and checks the browser-shaped members.
 *If it breaks:* every host reimplements the two conversions, and a wire
 mistake surfaces only in a person's browser.
+
+### W10 — Only a user-verified assertion mints a receipt
+
+A verified assertion returns a fresh-evidence receipt when, and only when,
+the authenticator set its user-verification flag. A presence-only assertion
+still issues a session and mints nothing: a step-up that proves presence
+alone is not a step-up. The mint applies the admission check issuance
+applies, so a disabled actor cannot step up. Absence of a receipt is not an
+authorization answer — the command refuses a fresh-mode act presented
+without one.
+
+*Held by:* the assertion suite's minting and presence-only cases, each
+proven by removing its own control; the exchange suite's disabled-actor case.
+*If it breaks:* either "fresh" silently readmits the presence-only ceremony
+it exists to exclude, or a login that cannot step up fails outright and the
+options' `"preferred"` user verification becomes a lockout.
