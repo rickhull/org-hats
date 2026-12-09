@@ -38,7 +38,7 @@ import {
   type Snapshot,
 } from "../model.ts";
 import { actionsOf } from "../policy.ts";
-import { sha256Hex, type Clock, type Signer } from "./internal.ts";
+import { isFreshAuthorization, sha256Hex, type Clock, type Signer } from "./internal.ts";
 import { assembleAccessClaims, authenticationFactsOf, type AuthenticationFacts } from "./claims.ts";
 import type {
   AccessFromEvidenceInput,
@@ -281,8 +281,9 @@ export const createOperationCoordinator = (deps: OperationDeps): OperationCoordi
 
   /** request-access needs no administrator: the evidence is the request. */
   /** The operation-scoped preamble shared by the simple administered
-   * commands. Owner, fresh-evidence team writes and select-hat keep their
-   * own standing rules below. */
+   * commands. Owner, the fresh-mode team writes and select-hat keep their
+   * own standing rules below; fresh mode is satisfied by either fresh
+   * authorization kind (`isFreshAuthorization`). */
   const operationFor = (operation: string): OpState | Failed => {
     const op = ops.get(operationId(operation));
     return op === undefined
@@ -500,7 +501,7 @@ export const createOperationCoordinator = (deps: OperationDeps): OperationCoordi
     if (input.kind !== "request-team") return fail("invalid-command", "wrong coordinator");
     const op = operationFor(input.operationId);
     if ("failure" in op) return { ok: false, failure: op.failure };
-    if (input.authorization.kind !== "fresh-evidence") {
+    if (!isFreshAuthorization(input.authorization)) {
       return fail("denied", "team changes require fresh evidence");
     }
     if (!principal.adminOfOrganization) {
@@ -571,7 +572,7 @@ export const createOperationCoordinator = (deps: OperationDeps): OperationCoordi
     if (input.kind !== "update-team") return fail("invalid-command", "wrong coordinator");
     const op = operationFor(input.operationId);
     if ("failure" in op) return { ok: false, failure: op.failure };
-    if (input.authorization.kind !== "fresh-evidence") {
+    if (!isFreshAuthorization(input.authorization)) {
       return fail("denied", "team changes require fresh evidence");
     }
     if (!principal.adminOfOrganization) {
@@ -620,7 +621,7 @@ export const createOperationCoordinator = (deps: OperationDeps): OperationCoordi
     if ("failure" in op) return { ok: false, failure: op.failure };
     const team = op.teams.find((candidate) => candidate.teamId === input.teamId);
     if (team === undefined) return fail("invalid-command", "unknown team");
-    const owner = input.authorization.kind === "fresh-evidence" &&
+    const owner = isFreshAuthorization(input.authorization) &&
       principal.adminOfOrganization &&
       principal.organizationId === team.organizationId;
     if (!principal.adminOfOperation && !owner) {

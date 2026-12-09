@@ -56,6 +56,19 @@ export const webCryptoSigner = async (keyId) => {
     return signerFromKeys(subtleInstance, keyId, await subtleInstance.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]));
 };
 /** SHA-256 hex, for hashing refresh handles at rest. */
+/** Whether an authorization satisfies a fresh-mode command. Both fresh
+ * kinds do: `fresh-evidence` is the host's assertion that it verified a
+ * principal, `fresh-receipt` is the issuer's signature over that same
+ * claim. A receipt is the stronger of the two, so a gate naming only the
+ * weaker one would refuse the better proof.
+ *
+ * Shared because four handlers ask this question — the organization
+ * preamble, the two team writes, and owner retirement — and a copied
+ * two-kind test is a control that drifts. It drifted once already: the
+ * literals here named only `fresh-evidence` after the receipt kind landed,
+ * so a receipt resolved a valid principal and was then refused by the gate
+ * downstream of its own verification. */
+export const isFreshAuthorization = (authorization) => authorization.kind === "fresh-evidence" || authorization.kind === "fresh-receipt";
 export const sha256Hex = async (value) => {
     if (subtle === undefined)
         throw new Error("Web Platform crypto (crypto.subtle) is unavailable");

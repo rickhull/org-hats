@@ -1,4 +1,41 @@
-# Fresh-evidence receipts — shape adopted, not yet built
+# Fresh-evidence receipts — portable verification landed, producers owed
+
+**Landed 2026-12-08** (first slice): the receipt type and parser, the third
+authorization kind, the portable verification gate, and the positive case
+proven red before it was green. Still owed: both producers must mint
+receipts, the interface bump, the `userVerified` demand, and the refusal
+cases. Until a producer mints one, nothing in the system issues a receipt —
+the verifier is in place and unused, which is the intended order.
+
+What landed, precisely:
+
+- `FRESH_RECEIPT_FORMAT`/`_VERSION`, `FreshReceiptClaimsV1`,
+  `SignedFreshReceipt`, `ParsedFreshReceipt`, and `parseFreshReceipt` in
+  `src/contract.ts`.
+- A third `CommandAuthorization` kind, `fresh-receipt`, carrying its receipt
+  as `unknown` so the parser narrows it at the handler.
+- `receiptGate` in the organization coordinator: parse, signature, expiry,
+  a future-dated `iat` refusal, operation binding, then single use. Nothing
+  is spent before it is proven, so a forged receipt cannot burn a real id.
+- `isFreshAuthorization` in `src/authority/internal.ts`, shared by the four
+  gates that ask whether fresh mode is satisfied — the organization
+  preamble, both team writes, and owner retirement. The three
+  operation-side gates named only `fresh-evidence` and would have refused a
+  receipt *after* resolving its principal; that is why the test is shared
+  rather than copied.
+- `okOf` in `tests/helpers.ts` now reports the failure detail, because
+  several gates share the `denied` kind and a bare kind made a red test an
+  unreliable record of which control refused.
+
+Two limits recorded rather than hidden:
+
+- **The spent-id set is coordinator-scoped**, so it does not survive
+  restore. A restored snapshot forgets which receipts were spent, bounding
+  a replay to one use inside a receipt's own lifetime. The deployed runtime
+  holds this in a table.
+- **No producer mints a receipt yet**, so `fresh-evidence` remains the only
+  working fresh path and "fresh" still names two trust levels. That closes
+  when both producers mint.
 
 Fresh-mode commands demand `authorization.kind === "fresh-evidence"`, and
 that kind carries a `PrincipalEvidence` struct the host fills in
@@ -92,10 +129,38 @@ command handler. Both producers mint one. Nothing is built yet.
 
 ## Order of work
 
-Tests first, and they are genuinely red here: no guard exists to remove, so
-a failing conformance case is real evidence rather than a test that passes
-for the wrong reason. The minimum cases, which Quartermaster asked for by
-name in their fourth question:
+Tests first, but **not the refusal cases first** — that ordering, as this
+plan first stated it, was wrong twice over.
+
+It cannot compile. `bin/check` typechecks the suites, so a test naming a
+third `CommandAuthorization` kind fails to build against the two-variant
+union. A build failure is not a red test; it is a red tree.
+
+And the refusals would pass for the wrong reason. Until the kind is
+implemented it falls through `resolvePrincipal` to the envelope branch and
+fails closed, so *every* receipt is refused — "refused on second
+presentation" passes while nothing has been built. That is exactly the trap
+`AGENTS.md` names: a test written for a control that already holds proves
+nothing by passing.
+
+So the red proof is the **positive** case, and the refusals become evidence
+only after it is green:
+
+1. ~~**Declare the seam.**~~ Done. No version bump yet — the bump belongs
+   with the slice that has something to refuse a version-4 caller over.
+2. ~~**Write the positive case and prove it red.**~~ Done. It failed
+   `denied: fresh receipts are not verified by this runtime` against the
+   declared-but-unverified seam, then passed against `receiptGate`.
+3. ~~**Implement until it is green.**~~ Done for the portable verifier.
+   The producers are the next slice.
+4. **Then the refusal cases, each proven by removing its own control** —
+   write the case, delete the check it covers, watch it fail, restore the
+   check. A refusal case added against a working positive path and never
+   proven against the missing control is the same vacuous pass one step
+   later.
+
+The refusal set, which Quartermaster asked for by name in their fourth
+question:
 
 - A receipt is refused on second presentation.
 - A receipt past its bound age is refused.
@@ -105,7 +170,7 @@ name in their fourth question:
 - An envelope presented where a receipt is demanded is refused, and a
   receipt presented where an envelope belongs is refused.
 - A command declaring interface version 4 is refused as
-  `wrong-interface-version`.
+  `wrong-interface-version` (with the bump, not before).
 - Neither verifier accepts the other's signed payload.
 - An assertion without `userVerified` does not mint a fresh receipt.
 

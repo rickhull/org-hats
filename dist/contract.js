@@ -85,6 +85,27 @@ export const accessClaimsDepth = (value) => {
  * results keep their `ok` discriminant and do not use this. Narrowing a
  * typed union is all this does — it parses nothing. */
 export const isFailed = (result) => "failure" in result;
+// --- fresh-evidence receipts ---------------------------------------------------
+//
+// A receipt is the runtime's own statement that it verified a principal just
+// now. It exists because `fresh-evidence` carries a `PrincipalEvidence` the
+// host fills in and nothing proves: authority resolves the principal link
+// behind `(provider, subject)` and never checks that any ceremony occurred,
+// so a host that can reach the authority can authorize any fresh-mode
+// command for any linked subject. The receipt moves that claim from the
+// host's assertion to the issuer's signature
+// (plans/fresh_evidence_receipt.md).
+//
+// Its format marker is distinct from the envelope's and the claims carry no
+// reach, so neither verifier can be fed the other's payload: an envelope
+// grants access and a receipt authorizes one act, and a value that did both
+// would be a session that never expires.
+/** The receipt format and claims version, moving only when the meaning of
+ * the claims changes. Separate from the envelope's pair on purpose: the two
+ * payloads are signed with the same key and must stay mutually
+ * unparseable. */
+export const FRESH_RECEIPT_VERSION = 1;
+export const FRESH_RECEIPT_FORMAT = "org-hats.fresh";
 const isRecordLike = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 const isStringArray = (value) => Array.isArray(value) && value.every((entry) => typeof entry === "string");
 /** The complete required shape of v1 claims, checked before the claims can
@@ -206,6 +227,75 @@ export const parseAccessEnvelope = (envelope) => {
     const shape = accessClaimsShapeFailure(claims);
     if (shape !== undefined)
         return shape;
+    return {
+        keyId: carriage.keyId,
+        signature: carriage.signature,
+        claims: claims,
+    };
+};
+/** Parse an untrusted receipt. The parameter is `unknown` because a receipt
+ * arrives from a host request body: a declared type is erased before it gets
+ * here and would read as a guarantee it does not provide.
+ *
+ * The format marker is checked before anything else, which is what keeps a
+ * receipt and an envelope from being fed to each other's verifier. Both are
+ * signed with the same key, so marker confusion is the one failure a valid
+ * signature would not catch. */
+export const parseFreshReceipt = (receipt) => {
+    if (typeof receipt !== "object" || receipt === null || Array.isArray(receipt)) {
+        return { kind: "unauthenticated", detail: "not a readable fresh receipt" };
+    }
+    const candidate = receipt;
+    if (candidate.format !== FRESH_RECEIPT_FORMAT) {
+        return { kind: "wrong-interface-version", detail: "not a recognized fresh receipt" };
+    }
+    if (candidate.v !== FRESH_RECEIPT_VERSION) {
+        return { kind: "wrong-interface-version", detail: "unrecognized fresh receipt version" };
+    }
+    const claims = candidate.claims;
+    if (typeof claims !== "object" || claims === null || Array.isArray(claims)) {
+        return { kind: "unauthenticated", detail: "the receipt carries no claims" };
+    }
+    if (claims.v !== FRESH_RECEIPT_VERSION) {
+        return { kind: "wrong-interface-version", detail: "receipt and claims disagree on the version" };
+    }
+    const carriage = receipt;
+    if (typeof carriage.keyId !== "string" || carriage.keyId.length === 0) {
+        return { kind: "unauthenticated", detail: "the receipt names no key id" };
+    }
+    if (typeof carriage.signature !== "string" || carriage.signature.length === 0) {
+        return { kind: "unauthenticated", detail: "the receipt carries no signature" };
+    }
+    const shape = claims;
+    if (typeof shape.operationId !== "string" || shape.operationId.length === 0) {
+        return { kind: "unauthenticated", detail: "the receipt names no operation" };
+    }
+    // A receipt with no single-use id can never be spent, so an absent `jti`
+    // is an unreadable receipt rather than a replayable one.
+    if (typeof shape.jti !== "string" || shape.jti.length === 0) {
+        return { kind: "unauthenticated", detail: "the receipt carries no single-use id" };
+    }
+    for (const [field, value] of [["iat", shape.iat], ["exp", shape.exp]]) {
+        if (typeof value !== "number" || !Number.isInteger(value)) {
+            return { kind: "unauthenticated", detail: `the receipt carries no finite whole-number ${field}` };
+        }
+    }
+    const principal = shape.principal;
+    if (typeof principal !== "object" || principal === null || Array.isArray(principal)) {
+        return { kind: "unauthenticated", detail: "the receipt names no principal" };
+    }
+    const named = principal;
+    if (typeof named.organizationId !== "string" || named.organizationId.length === 0) {
+        return { kind: "unauthenticated", detail: "the receipt's principal names no organization" };
+    }
+    if (typeof named.actorId !== "string" || named.actorId.length === 0) {
+        return { kind: "unauthenticated", detail: "the receipt's principal names no actor" };
+    }
+    if (shape.amr !== undefined) {
+        if (!Array.isArray(shape.amr) || shape.amr.some((value) => typeof value !== "string")) {
+            return { kind: "unauthenticated", detail: "the receipt's amr is not a list of strings" };
+        }
+    }
     return {
         keyId: carriage.keyId,
         signature: carriage.signature,

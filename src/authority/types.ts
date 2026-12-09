@@ -204,12 +204,31 @@ export interface AuthorityContext {
 // Typed discriminated unions; each body carries what the act needs, the
 // shared envelope carries who authorizes it and the idempotency claim.
 
+/** How a command is authorized. The three kinds are not interchangeable:
+ * an envelope proves a session, `fresh-evidence` is the host's own
+ * assertion that it just verified a principal, and `fresh-receipt` is the
+ * issuer's signature over that same claim.
+ *
+ * `fresh-evidence` is retained for the migration and is the weaker of the
+ * two fresh kinds: nothing in it is proven, because authority resolves the
+ * principal link behind `(provider, subject)` and never checks that a
+ * ceremony happened. A receipt is what the fresh-mode commands are moving
+ * to (plans/fresh_evidence_receipt.md); until both producers mint one,
+ * "fresh" names two different trust levels and only this comment says so. */
 export type CommandAuthorization =
   | { readonly kind: "access-envelope"; readonly envelope: SignedAccessEnvelope }
   | {
       readonly kind: "fresh-evidence";
       readonly evidence: PrincipalEvidence;
       readonly operationId: Unbranded<OperationId>;
+    }
+  | {
+      readonly kind: "fresh-receipt";
+      /** Declared `unknown` and narrowed by its parser at the handler: a
+       * receipt crosses from untrusted JSON into a typed position, and a
+       * declared type is erased at runtime and reads as a guarantee it does
+       * not provide. "Typed but unparsed" is the shape of the bug. */
+      readonly receipt: unknown;
     };
 
 interface CommandShell extends Versioned {

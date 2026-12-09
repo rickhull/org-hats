@@ -68,9 +68,15 @@ export const successOf = <T extends object>(value: T | Failed): T => {
  * runtime validates. */
 export type CommandBody = AuthorityCommandBody;
 
-/** A successful command, naming its failure kind when it is not. */
+/** A successful command, naming its failure when it is not. The detail is
+ * part of the message because several gates share one failure kind: a
+ * `denied` with no reason cannot tell a caller which control refused, which
+ * makes a red test an unreliable record of why. */
 export const okOf = (result: CommandResult): Extract<CommandResult, { ok: true }> => {
-  if (!result.ok) throw new Error(`expected command success, got ${result.failure.kind}`);
+  if (!result.ok) {
+    const { kind, detail } = result.failure;
+    throw new Error(`expected command success, got ${kind}${detail === undefined ? "" : `: ${detail}`}`);
+  }
   return result;
 };
 

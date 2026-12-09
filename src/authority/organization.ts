@@ -15,17 +15,19 @@ import {
   asJson,
   canonicalJson,
   parseAccessEnvelope,
+  parseFreshReceipt,
   operationId,
   organizationId,
   type AccessEnvelopeClaimsV1,
   type ActorId,
   type Failure,
+  type FreshReceiptClaimsV1,
   type OperationId,
   type OrganizationId,
   type SignedAccessEnvelope,
 } from "../contract.ts";
 import type { Clock, Signer } from "./internal.ts";
-import { sha256Hex } from "./internal.ts";
+import { isFreshAuthorization, sha256Hex } from "./internal.ts";
 import type {
   ActivationAcceptInput,
   ActivationAcceptance,
@@ -128,6 +130,49 @@ export const createOrganizationCoordinator = (deps: OrganizationDeps): Organizat
     return { claims };
   };
 
+  // Spent receipt ids, by digest, with the expiry that lets the set be
+  // pruned rather than grow forever. The digest is stored and never the
+  // receipt — the same rule `RefreshRecord` follows for handles.
+  //
+  // Coordinator-scoped, so it does not survive restore. A restored snapshot
+  // forgets which receipts were spent, which is bounded by `exp`: a receipt
+  // captured inside its own lifetime could be replayed once across a restore.
+  // Stated rather than hidden; the deployed runtime holds this in a table
+  // (plans/fresh_evidence_receipt.md).
+  const spentReceipts = new Map<string, number>();
+
+  /** The one receipt gate, mirroring `envelopeGate`: format and shape, then
+   * the signature, then expiry, then the operation binding, then the single
+   * use. Order matters — nothing is spent until it has been proven, or a
+   * forged receipt could burn a real id. */
+  const receiptGate = async (
+    receipt: unknown,
+    boundTo?: OperationId,
+  ): Promise<{ readonly claims: FreshReceiptClaimsV1 } | Failure> => {
+    const parsed = parseFreshReceipt(receipt);
+    if ("kind" in parsed) return parsed;
+    const { claims, signature } = parsed;
+    if (!(await signer.verify(canonicalJson(asJson(claims)), signature))) {
+      return { kind: "invalid-signature" };
+    }
+    const now = clock.now();
+    if (now >= claims.exp) return { kind: "expired" };
+    // A receipt dated in the future is not fresh evidence of anything; the
+    // issuer's own clock set `iat`, so a forward `iat` means the value did
+    // not come from this issuer's present.
+    if (claims.iat > now) {
+      return { kind: "unauthenticated", detail: "the receipt is dated in the future" };
+    }
+    if (boundTo !== undefined && claims.operationId !== boundTo) return { kind: "wrong-binding" };
+    const digest = await sha256Hex(`${claims.operationId}/${claims.jti}`);
+    for (const [key, expiry] of spentReceipts) if (now >= expiry) spentReceipts.delete(key);
+    if (spentReceipts.has(digest)) {
+      return { kind: "unauthenticated", detail: "the receipt is already spent" };
+    }
+    spentReceipts.set(digest, claims.exp);
+    return { claims };
+  };
+
   const resolvePrincipal = async (
     authorization: AuthorityCommand["authorization"],
     boundTo?: OperationId,
@@ -144,6 +189,21 @@ export const createOrganizationCoordinator = (deps: OrganizationDeps): Organizat
         actorId: link.actorId,
         adminOfOperation: false,
         adminOfOrganization: org.admins.includes(link.actorId),
+      };
+    }
+    if (authorization.kind === "fresh-receipt") {
+      const gated = await receiptGate(authorization.receipt, boundTo);
+      if ("kind" in gated) return gated;
+      const { claims } = gated;
+      const org = orgs.get(organizationId(claims.principal.organizationId));
+      const actor = org?.actors.find((a) => a.actorId === claims.principal.actorId);
+      if (org === undefined || actor === undefined) return { kind: "unauthenticated" };
+      if (actor.disabled) return { kind: "not-admitted", detail: "actor disabled" };
+      return {
+        organizationId: organizationId(claims.principal.organizationId),
+        actorId: actorId(claims.principal.actorId),
+        adminOfOperation: false,
+        adminOfOrganization: org.admins.includes(actorId(claims.principal.actorId)),
       };
     }
     // The claims come from the gate, not from the input beside it. This read
@@ -196,7 +256,7 @@ export const createOrganizationCoordinator = (deps: OrganizationDeps): Organizat
         },
       };
     }
-    if (options.mode === "fresh" && authorization.kind !== "fresh-evidence") {
+    if (options.mode === "fresh" && !isFreshAuthorization(authorization)) {
       return { failure: { kind: "denied", detail: options.freshDetail ?? "fresh evidence is required" } };
     }
     if (options.sameOrganization && principal.organizationId !== org.organizationId) {

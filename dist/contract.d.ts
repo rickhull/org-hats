@@ -238,6 +238,49 @@ export interface SignedAccessEnvelope {
     readonly claims: AccessEnvelopeClaimsV1;
     readonly signature: string;
 }
+/** The receipt format and claims version, moving only when the meaning of
+ * the claims changes. Separate from the envelope's pair on purpose: the two
+ * payloads are signed with the same key and must stay mutually
+ * unparseable. */
+export declare const FRESH_RECEIPT_VERSION: 1;
+export declare const FRESH_RECEIPT_FORMAT: "org-hats.fresh";
+/** What the issuer attests: this principal proved itself at this operation
+ * at `iat`, and the attestation is spent once or expires at `exp`.
+ *
+ * There is no hat, no reach, and no team here. A receipt authorizes an act;
+ * it never admits anyone to anything. */
+export interface FreshReceiptClaimsV1 {
+    readonly v: typeof FRESH_RECEIPT_VERSION;
+    readonly interfaceVersion: IssuerInterfaceVersion;
+    readonly operationId: Unbranded<OperationId>;
+    readonly principal: {
+        readonly organizationId: Unbranded<OrganizationId>;
+        readonly actorId: Unbranded<ActorId>;
+    };
+    /** Single-use id. The issuer stores its digest, never the receipt, and a
+     * second presentation is refused on the stored digest — the same shape
+     * `RefreshRecord` uses for handles. */
+    readonly jti: string;
+    /** Epoch seconds. `iat` is when the issuer verified the principal, not
+     * when the host asked; `exp` is the issuer's own bound on freshness, so
+     * "fresh" stops meaning whatever `authTime` a caller supplied. */
+    readonly iat: number;
+    readonly exp: number;
+    /** Authentication method references (RFC 8176) as the verifying producer
+     * stated them, copied verbatim and never interpreted. A step-up consumer
+     * reads these to tell presence from verification. */
+    readonly amr?: readonly string[];
+}
+/** The signed receipt as it travels: opaque to the host, which forwards it
+ * and cannot forge it. Unpadded base64url Ed25519 over the UTF-8 bytes of
+ * `canonicalJson(claims)`, with `keyId` naming the signing key. */
+export interface SignedFreshReceipt {
+    readonly format: typeof FRESH_RECEIPT_FORMAT;
+    readonly v: typeof FRESH_RECEIPT_VERSION;
+    readonly keyId: string;
+    readonly claims: FreshReceiptClaimsV1;
+    readonly signature: string;
+}
 /** A signed envelope that has passed the gate: the verifier, the context, and
  * command authorization all read these three fields and never the input they
  * came from. */
@@ -260,6 +303,22 @@ export interface ParsedAccessEnvelope {
  * forbidden. E4 is the statement a reimplementation inherits; this is the
  * shape that holds for this one. */
 export declare const parseAccessEnvelope: (envelope: unknown) => ParsedAccessEnvelope | Failure;
+/** A signed receipt that has passed its parse: the gate reads these three
+ * fields and never the input they came from. */
+export interface ParsedFreshReceipt {
+    readonly keyId: string;
+    readonly signature: string;
+    readonly claims: FreshReceiptClaimsV1;
+}
+/** Parse an untrusted receipt. The parameter is `unknown` because a receipt
+ * arrives from a host request body: a declared type is erased before it gets
+ * here and would read as a guarantee it does not provide.
+ *
+ * The format marker is checked before anything else, which is what keeps a
+ * receipt and an envelope from being fed to each other's verifier. Both are
+ * signed with the same key, so marker confusion is the one failure a valid
+ * signature would not catch. */
+export declare const parseFreshReceipt: (receipt: unknown) => ParsedFreshReceipt | Failure;
 /** What happened to the refresh handle alongside a new envelope. A host never
  * infers session state; the issuer states it. */
 export type RefreshHandleOutcome = {
