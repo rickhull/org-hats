@@ -176,6 +176,17 @@ git tag -a "$tag" -m "$tag"
 # Post-tag check: the guard that would have caught a tag on the wrong commit.
 bin/check-version "$tag"
 
+# A root release does not move the runtime tag. When it carries runtime
+# changes, say so: a consumer pins both families, and an absent
+# `cloudflare-v*` is easy to miss until they try to adopt.
+if [ "$package" = root ]; then
+	if latest_cloudflare=$(git describe --tags --match 'cloudflare-v*' --abbrev=0 2>/dev/null); then
+		if ! git diff --quiet "$latest_cloudflare"..HEAD -- packages/cloudflare; then
+			printf 'release: runtime tag owed — packages/cloudflare changed since %s; cut a cloudflare-v* release\n' "$latest_cloudflare" >&2
+		fi
+	fi
+fi
+
 # The gates ran on this tree before the commit. Record the clean tagged commit
 # for the pre-push hook so publication does not repeat check-dist and check.
 if $verify && [ -z "$(git status --porcelain)" ]; then

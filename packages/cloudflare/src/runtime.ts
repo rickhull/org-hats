@@ -200,6 +200,11 @@ export interface CloudflareRuntimeOptions {
    * resolution. The conformance world supplies its fixtures; an operator
    * supplies the operations' known organizations. */
   readonly organizationIds: readonly string[];
+  /** Refuse a fresh-mode command authorized by the legacy host-asserted
+   * `fresh-evidence` kind, so a deployment can prove it is off the kind
+   * before the next interface break removes it. Defaults to false; the
+   * warning fires either way. */
+  readonly refuseHostAssertedFreshEvidence?: boolean;
 }
 
 /** The portable `AuthorityRuntime` over the two coordinators. */
@@ -449,8 +454,16 @@ export const mintFreshReceipt = async (
   };
 };
 
+/** A migration signal, not an audit: a fresh-mode command still relying on
+ * the host-asserted `fresh-evidence` kind says so in the log, so a
+ * deployment can see residual use and prove it is off the kind before the
+ * next interface break removes it. The authorized act still audits itself. */
+const warnHostAssertedFreshEvidence = (commandKind: string): void => {
+  console.warn(JSON.stringify({ event: "host-asserted-fresh-evidence", command: commandKind }));
+};
+
 export const createCloudflareRuntime = (options: CloudflareRuntimeOptions): AuthorityRuntime => {
-  const { env, signer, keys, organizationIds } = options;
+  const { env, signer, keys, organizationIds, refuseHostAssertedFreshEvidence = false } = options;
   const organization = (organizationId: string): DurableObjectStub =>
     env.ORGANIZATION.get(env.ORGANIZATION.idFromName(organizationId));
   const operation = (operationId: string): DurableObjectStub =>
@@ -892,8 +905,19 @@ export const createCloudflareRuntime = (options: CloudflareRuntimeOptions): Auth
     const denyOrganization = (): CommandResult =>
       deny({ kind: "denied", detail: "the caller does not administer this organization" });
 
-    if (policy.mode === "fresh" && !isFreshAuthorization(input.authorization)) {
-      return deny({ kind: "denied", detail: policy.freshDetail ?? "fresh evidence is required" });
+    if (policy.mode === "fresh") {
+      if (!isFreshAuthorization(input.authorization)) {
+        return deny({ kind: "denied", detail: policy.freshDetail ?? "fresh evidence is required" });
+      }
+      if (input.authorization.kind === "fresh-evidence") {
+        warnHostAssertedFreshEvidence(input.kind);
+        if (refuseHostAssertedFreshEvidence) {
+          return deny({
+            kind: "denied",
+            detail: "host-asserted fresh evidence is refused; present a fresh-evidence receipt",
+          });
+        }
+      }
     }
     if (policy.sameOrganization && "organizationId" in input &&
       authorized.organizationId !== input.organizationId) {
@@ -923,6 +947,15 @@ export const createCloudflareRuntime = (options: CloudflareRuntimeOptions): Auth
         if (!authorized.adminOfOperation) {
           if (!isFreshAuthorization(input.authorization)) {
             return deny({ kind: "denied", detail: "owner retirement requires fresh evidence" });
+          }
+          if (input.authorization.kind === "fresh-evidence") {
+            warnHostAssertedFreshEvidence(input.kind);
+            if (refuseHostAssertedFreshEvidence) {
+              return deny({
+                kind: "denied",
+                detail: "host-asserted fresh evidence is refused; present a fresh-evidence receipt",
+              });
+            }
           }
           if (!authorized.adminOfOrganization) return denyOrganization();
         }

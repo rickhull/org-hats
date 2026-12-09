@@ -9,7 +9,7 @@ import {
   CONFORMANCE_PRINCIPALS,
   CONFORMANCE_WORLD,
 } from "org-hats/conformance";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Env } from "../src/env";
 import { createCloudflareConformanceWorld } from "../src/conformance";
 import {
@@ -301,6 +301,51 @@ describe("the Cloudflare runtime's cross-coordinator rules", () => {
       `https://authority.internal/actor?actorId=${encodeURIComponent(sam.actorId)}`,
     )).json() as { value?: { disabled: boolean } };
     expect(actor.value?.disabled).toBe(false);
+  }, 30_000);
+
+  it("warns on host-asserted fresh evidence and can refuse it before the break [A18]", async () => {
+    const { runtime } = await createCloudflareConformanceWorld(env);
+    const dana = CONFORMANCE_PRINCIPALS.dana;
+    const sam = CONFORMANCE_PRINCIPALS.sam;
+    const command = (idempotencyKey: string) => ({
+      interfaceVersion: AUTHORITY_INTERFACE_VERSION,
+      idempotencyKey,
+      kind: "update-actor" as const,
+      organizationId: dana.organizationId,
+      actorId: sam.actorId,
+      displayName: "Host Asserted",
+      authorization: { kind: "fresh-evidence" as const, evidence: dana.evidence, operationId: MERIDIAN },
+    });
+
+    // Opt-in refusal first: with the switch absent the command lands; the
+    // switch turns the legacy kind into a named refusal.
+    const signer = await createEphemeralSigner("host-asserted-refuse");
+    const key = await verificationKeyOf(signer);
+    const refusing = createCloudflareRuntime({
+      env: env as Env,
+      signer,
+      keys: new Map([[key.keyId, key]]),
+      organizationIds: conformanceOrganizationIds(),
+      refuseHostAssertedFreshEvidence: true,
+    } as unknown as Parameters<typeof createCloudflareRuntime>[0]);
+    const refused = await refusing.command(command("host-asserted-refused"));
+    expect(refused.ok).toBe(false);
+    if (!refused.ok) {
+      expect(refused.failure.kind).toBe("denied");
+      expect(refused.failure.detail ?? "").toContain("host-asserted");
+    }
+
+    // The warning fires on the legacy kind with the switch off, so a
+    // deployment can see residual use before the break.
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const allowed = await runtime.command(command("host-asserted-allowed"));
+      expect(allowed.ok).toBe(true);
+      const logged = warn.mock.calls.map((args) => String(args[0])).join("\n");
+      expect(logged).toContain("host-asserted-fresh-evidence");
+    } finally {
+      warn.mockRestore();
+    }
   }, 30_000);
 
   it("returns unavailable when a coordinator cannot be reached", async () => {

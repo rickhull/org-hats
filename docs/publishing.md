@@ -233,7 +233,7 @@ A consumer pins one of:
 | Codeberg (public mirror) | `git+https://codeberg.org/rickhull/org-hats.git#vX.Y.Z` |
 | GitHub (public mirror) | `github:rickhull/org-hats#vX.Y.Z` |
 
-Replace `vX.Y.Z` with the release tag. `v0.4.4` remains the last frozen v0.4 pin; the latest tag is the pin target — no plan tracks it. The Cloudflare package releases on its own cadence as `cloudflare-vX.Y.Z`; the same guard validates it against `packages/cloudflare/package.json`. Either public mirror may temporarily lag the NAS authority. A consumer that needs the newest release verifies the requested tag exists before updating its pin; the `github:` shorthand resolves only GitHub.
+Replace `vX.Y.Z` with the release tag. `v0.4.4` remains the last frozen v0.4 pin; the latest tag is the pin target — no plan tracks it. The Cloudflare package releases on its own cadence as `cloudflare-vX.Y.Z`; the same guard validates it against `packages/cloudflare/package.json`. A root release that changes `packages/cloudflare` prints `runtime tag owed` before publication; cut the `cloudflare-v*` tag separately. Either public mirror may temporarily lag the NAS authority. A consumer that needs the newest release verifies the requested tag exists before updating its pin; the `github:` shorthand resolves only GitHub.
 
 Pick the bump from the surface: `minor` for an additive public export or model
 fact, `patch` for a fix within the released surface, and `major` when the

@@ -1,8 +1,10 @@
 # Activation evidence — the last host-asserted path
 
-**Status:** decision owed. `ActivationRequestInput` takes host-asserted
-`PrincipalEvidence` and no receipt (`src/authority/types.ts`). A18 covers
-fresh-mode commands, not the activation lifecycle. Quartermaster's passkey
+**Status:** exception stated; shape decision owed. `ActivationRequestInput`
+takes host-asserted `PrincipalEvidence` and no receipt
+(`src/authority/types.ts`). A18 covers fresh-mode commands, not the
+activation lifecycle. The exception now lives in `specs/authority.md` A16,
+with A18 pointing to it. Quartermaster's passkey
 claim mint reconstructs evidence from the assertion's credential id and the
 receipt's signed `amr`/`iat`, so the host still asserts what the runtime
 verified.
@@ -32,9 +34,9 @@ activation request would need an actor that does not exist yet.
 
 ## Immediate step
 
-State the exception in `specs/authority.md` (A18) or `specs/passkeys.md`
-(W10), so it reads as a stated exception rather than an omission, as
-Quartermaster asked. This happens whether or not a longer fix is adopted.
+Done: `specs/authority.md` A16 states the exception — activation takes
+host-asserted evidence because it binds the principal link a receipt would
+name — and A18 points to it. The shape decision below remains.
 
 ## Decision owed
 

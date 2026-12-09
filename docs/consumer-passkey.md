@@ -128,6 +128,7 @@ const options = await runtime.webauthnAssertionOptions({
 const credential = await navigator.credentials.get({ publicKey: {
   challenge: base64urlToBytes(options.challenge),
   rpId: options.rpId,
+  userVerification: options.userVerification, // "preferred" by default
   timeout: options.timeout,
 } });
 ```
@@ -166,8 +167,8 @@ Three rules follow from what it is:
   verification as `"preferred"`, so an authenticator that can only prove
   presence still logs in — and mints nothing, because a step-up that proves
   presence alone is not a step-up. A host that wants the receipt on every
-  login asks the browser for `userVerification: "required"` and handles the
-  authenticators that then refuse.
+  login passes `userVerification: "required"` to the options call (the
+  default is `"preferred"`) and handles the authenticators that then refuse.
 - **Its absence authorizes nothing and denies nothing.** The envelope beside
   it still carries the session. A fresh-mode command presented without a
   receipt is refused by the command, which is where that answer belongs.
@@ -330,8 +331,10 @@ nothing beyond it. `amr` carries `uv` beside `webauthn` when the flag was
 set, and `webauthn` alone when the person only demonstrated presence — so
 the distinction is readable, and that is all it is. The flag does not say
 *how* the device checked, no `amr` value here claims a factor count, and
-`userVerification` stays `"preferred"` in the options, so verification is
-what the authenticator offered rather than something this surface demanded.
+`userVerification` defaults to `"preferred"` in the assertion options, so
+verification is what the authenticator offered rather than something the
+runtime demanded; a step-up may pass `"required"` to make the ceremony
+demand it.
 
 A session is still not a step-up. An envelope carrying `uv` records how its
 login went; it does not authorize a fresh-mode act, however recent it looks.

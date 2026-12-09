@@ -352,3 +352,36 @@ test("a missing NAS remote fails before changing the repository", () => {
     rmSync(fixture.base, { recursive: true, force: true });
   }
 });
+
+test("a root release warns that the runtime tag is owed when packages/cloudflare changed", () => {
+  const fixture = releaseFixture();
+  try {
+    git(fixture.root, "tag", "-a", "cloudflare-v0.1.0", "-m", "cloudflare-v0.1.0");
+    writeFileSync(join(fixture.root, "packages", "cloudflare", "runtime-change.txt"), "runtime\n");
+    git(fixture.root, "add", "packages/cloudflare/runtime-change.txt");
+    git(fixture.root, "commit", "-q", "-m", "runtime change");
+
+    const result = release(fixture, "patch", "--no-verify");
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stderr ?? "", /runtime tag owed/);
+    assert.match(result.stderr ?? "", /cloudflare-v0\.1\.0/);
+  } finally {
+    rmSync(fixture.base, { recursive: true, force: true });
+  }
+});
+
+test("a root release stays quiet when packages/cloudflare is unchanged since the last runtime tag", () => {
+  const fixture = releaseFixture();
+  try {
+    git(fixture.root, "tag", "-a", "cloudflare-v0.1.0", "-m", "cloudflare-v0.1.0");
+    writeFileSync(join(fixture.root, "README.md"), "root only\n");
+    git(fixture.root, "add", "README.md");
+    git(fixture.root, "commit", "-q", "-m", "root change");
+
+    const result = release(fixture, "patch", "--no-verify");
+    assert.equal(result.status, 0, result.stderr);
+    assert.doesNotMatch(result.stderr ?? "", /runtime tag owed/);
+  } finally {
+    rmSync(fixture.base, { recursive: true, force: true });
+  }
+});

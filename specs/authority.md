@@ -277,7 +277,12 @@ An activation request names an existing actor and stores only a secret digest
 and lifecycle timestamps. Inspection reveals only usability. Acceptance
 derives the actor from the secret, binds verified evidence once, and creates
 no actor, grant, participation, or administrator standing. Issuance retry
-rotates rather than replaying plaintext.
+rotates rather than replaying plaintext. The request and acceptance take
+host-asserted `PrincipalEvidence` and no fresh-evidence receipt: activation
+is what binds the principal link a receipt would have to name, so the
+return-once secret is its gate. That is the stated exception to A18's receipt
+rule, not an omission; replacing it with verifier-minted activation evidence
+is a separate interface decision.
 
 *Held by:* the three activation methods in both runtimes; organization
 activation-request storage; `tests/activation.test.ts` and the Cloudflare
@@ -318,6 +323,8 @@ change: a runtime that speaks version 4 refuses the command as
 `wrong-interface-version` rather than reading a receipt as an envelope. The
 receipt's format marker is distinct from the envelope's; both are signed with
 the same key, so the marker is what keeps each out of the other's verifier.
+Activation is the stated exception (A16): it takes host-asserted evidence
+because activation creates the principal link a receipt would bind.
 
 *Held by:* `receiptGate` in the portable organization coordinator and the
 receipt gate in the Cloudflare runtime's authorization path;

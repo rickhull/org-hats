@@ -384,6 +384,11 @@ export interface WebauthnAssertionOptionsInput {
   readonly rpId: string;
   /** The origin the assertion will be signed for; bound to the challenge. */
   readonly expectedOrigin: string;
+  /** How strongly the browser should verify the person at the ceremony.
+   * Defaults to `"preferred"`, so a presence-only authenticator still logs
+   * in and mints nothing; a step-up sets `"required"` so verification is a
+   * condition of the ceremony rather than a flag checked afterward. */
+  readonly userVerification?: "preferred" | "required";
 }
 
 export type WebauthnAssertionOptionsResult =
@@ -391,6 +396,8 @@ export type WebauthnAssertionOptionsResult =
     readonly ok: true;
     readonly challenge: string;
     readonly rpId: string;
+    /** Echoed into `parseRequestOptionsFromJSON` / `navigator.credentials.get`. */
+    readonly userVerification: "preferred" | "required";
     readonly timeout: number;
   }
   | { readonly ok: false; readonly failure: Failure };
@@ -431,11 +438,11 @@ export type CredentialFromAssertionResult =
        * Absent for a presence-only assertion, which is a login and not a
        * step-up. The absence denies nothing by itself: the envelope beside it
        * still carries the session, and a fresh-mode command presented without
-       * a receipt is refused by the command. A host that needs the receipt on
-       * every login requests `userVerification: "required"` in the ceremony;
-       * this surface leaves the options at `"preferred"`, so demanding
-       * verification here would lock out an authenticator that can only prove
-       * presence. */
+       * a receipt is refused by the command. The assertion options default
+       * `userVerification` to `"preferred"`, so a presence-only authenticator
+       * still logs in and mints nothing; a step-up passes
+       * `userVerification: "required"` to make verification a condition of
+       * the ceremony, and handles an authenticator that then refuses. */
       readonly receipt?: SignedFreshReceipt;
     } & AccessIssue)
   | { readonly ok: false; readonly failure: Failure };
@@ -452,6 +459,10 @@ export const webauthnAssertionOptions = async (
   }
   if (input.rpId.length === 0 || input.expectedOrigin.length === 0) {
     return failed({ kind: "invalid-command", detail: "rpId and expectedOrigin must be non-empty strings" });
+  }
+  const userVerification = input.userVerification ?? "preferred";
+  if (userVerification !== "preferred" && userVerification !== "required") {
+    return failed({ kind: "invalid-command", detail: "userVerification must be preferred or required" });
   }
   const response = await env.OPERATION.get(env.OPERATION.idFromName(input.operationId))
     .fetch("https://authority.internal/webauthn-assertion-challenge", {
@@ -471,6 +482,7 @@ export const webauthnAssertionOptions = async (
     ok: true,
     challenge: body.value.challenge,
     rpId: body.value.rpId,
+    userVerification,
     timeout: WEBAUTHN_CEREMONY_LIFETIME_SECONDS * 1000,
   };
 };

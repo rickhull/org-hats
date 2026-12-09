@@ -255,6 +255,34 @@ describe("assertion login", () => {
     expect(second.ok && second.ok && second.challenge).not.toBe(first.challenge);
   });
 
+  it("defaults the assertion ceremony to preferred verification and lets a step-up demand required [W10]", async () => {
+    await prepare("options-uv");
+    const base = {
+      interfaceVersion: AUTHORITY_INTERFACE_VERSION,
+      operationId: OPERATION,
+      rpId: RP_ID,
+      expectedOrigin: ORIGIN,
+    };
+    const preferred = await webauthnAssertionOptions(directoryFor(DANA_ORG), base);
+    expect(preferred.ok).toBe(true);
+    if (!preferred.ok) return;
+    expect((preferred as unknown as Record<string, unknown>)["userVerification"]).toBe("preferred");
+
+    const required = await webauthnAssertionOptions(directoryFor(DANA_ORG), {
+      ...base,
+      userVerification: "required",
+    } as unknown as typeof base);
+    expect(required.ok).toBe(true);
+    if (!required.ok) return;
+    expect((required as unknown as Record<string, unknown>)["userVerification"]).toBe("required");
+
+    const refused = await webauthnAssertionOptions(directoryFor(DANA_ORG), {
+      ...base,
+      userVerification: "discouraged",
+    } as unknown as typeof base);
+    expect("failure" in refused && refused.failure.kind).toBe("invalid-command");
+  });
+
   it("enrolls through the claim, then asserts and issues a verified envelope [W8]", async () => {
     const { secret } = await prepare("e2e");
     const signer = await signerFor(env);
