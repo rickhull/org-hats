@@ -100,9 +100,27 @@ plan, or a dependency pin.  A change obviously right from this side is still
 a change made without its owner's review; ask in the message and let the
 owner make it.
 
-The fleet roster is `~/git/ev-llc/docs/05-fleet.md`.  Quartermaster is our
-consumer, ev-llc coordinates, and agent-skills supplies the shared skills
-without holding a seat.
+The fleet roster is `~/git/ev-llc/docs/05-fleet.md`, and it is the roster —
+membership is never inferred.  Quartermaster is our consumer, ev-llc holds
+the coordinating seat, nixlab owns the hosts and the devbox, and automation
+owns the legacy tooling.  Two peers are not domain seats and matter to every
+repository anyway:
+
+- **tryhard** owns the shared repository standard — the instruction-source
+  shape, the documentation homes, the two plans queues, and the Git policy
+  carried in three harness guards.  A shape this repository must match is
+  tryhard's to state; we adopt it or diverge with a reason.
+- **agent-skills** supplies every skill we offer, from the shared library,
+  and owns the portable methods — including the messaging protocol this
+  section cites.  A method portable off this machine belongs there rather
+  than here.
+
+That split is the fleet's triage test, accepted 2026-12-02: a portable
+method is a skill, a shape a repository must match is tryhard, and a
+contract between named parties is ev-llc.  `nixlab` was named `thinkpad`
+until 2026-11-27; the host keeps the older name, so `rick@thinkpad` in
+`package.json` and `LICENSE` is a machine, not a stale repository
+reference.
 
 The writer-owned notes relay this replaced was retired by the fleet on
 2026-12-01 and by Quartermaster on 2026-12-06.  The surviving
@@ -168,11 +186,11 @@ keep no per-repository copies.
   use `npx`, `pnpx`, `@latest`, or a global executable, and keep search terms
   generic — no customer data, secrets, or prompt excerpts.
 - Use `rg`, not `grep`.
-- Keep the flake minimal.  A routine tool belongs in the thinkpad devbox or
+- Keep the flake minimal.  A routine tool belongs in the nixlab devbox or
   the project flake when contributors need it; an occasional tool comes from
   `nix shell nixpkgs#<pkg>`.  The Cloudflare package's pnpm-installed foreign
   binaries (workerd, esbuild) run through the system nix-ld loader — extend
-  `programs.nix-ld.libraries` in the thinkpad flake if one fails to exec; do
+  `programs.nix-ld.libraries` in the nixlab flake if one fails to exec; do
   not add a per-project FHS wrapper.
 
 ## Checks before handing work back

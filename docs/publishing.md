@@ -27,7 +27,7 @@ host. `origin` carries `nas-ts` because it resolves on and off the LAN, while
 addresses the canonical forge by remote name, so a second remote would not
 publish a release taken from outside the LAN. On the LAN the tailnet name
 still makes a direct connection. The twin aliases themselves are deliberate
-and live in the thinkpad flake (`home/rick.nix`); this chooses between them,
+and live in the nixlab flake (`home/rick.nix`); this chooses between them,
 it does not redefine them.
 
 ### Provisioning the NAS authority (one-time; NAS owner)
