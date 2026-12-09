@@ -406,6 +406,16 @@ export const createCloudflareRuntime = (options: CloudflareRuntimeOptions): Auth
         claims,
       };
     }
+    if (command.authorization.kind === "fresh-receipt") {
+      // The portable engine verifies receipts; this runtime does not yet.
+      // Refused by name rather than left to fall through to the evidence
+      // branch, where the receipt would be read as an absent evidence value
+      // and reported as a missing principal link — a misleading refusal for
+      // a kind this runtime simply does not verify
+      // (plans/fresh_evidence_receipt.md). The two runtimes code against one
+      // normative interface, so this divergence is temporary and visible.
+      return failed({ kind: "denied", detail: "fresh receipts are not verified by this runtime" });
+    }
     const policy = commandPolicy(command.kind);
     const preferred = policy !== undefined && !policy.operationBound && "organizationId" in command
       ? command.organizationId

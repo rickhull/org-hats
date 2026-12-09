@@ -103,10 +103,39 @@ command handler. Both producers mint one. Nothing is built yet.
   additive and needs no bump, and that is the problem — an older runtime
   ignores the field and keeps accepting host-asserted evidence silently.
   A control a peer can ignore without saying so is not a control.
-- **Both producers mint receipts**, the provider code exchange as well as
-  the assertion. A receipt on the assertion alone would leave a proven path
-  and a host-asserted path under one name, which is two trust levels wearing
-  one word.
+- **Minting is a privilege of a verifier, not a method on the host-facing
+  interface.** A receipt means the issuer verified this principal just now,
+  which holds only when the minter is the verifier. `PrincipalEvidence` is
+  host-asserted, so an authority signing a receipt from it signs a claim it
+  never checked — converting a host assertion into an issuer signature. A
+  public mint on `AuthorityRuntime` would be a **receipt-minting oracle**:
+  any host reaching it gets a signed receipt for any linked subject with no
+  ceremony, and the result looks *more* authoritative than the
+  `fresh-evidence` it replaced. Strictly worse than the status quo. So the
+  mint sits beside `runtime` as an adapter-level sibling, where
+  `drainOutbox` and `snapshotOf` already live, and inside
+  `credentialFromAssertion` in the Cloudflare package — never on the
+  interface a host calls.
+- **Both producers minting is now an open question**, not a decision. The
+  claim it rested on — that a receipt on the assertion alone leaves two
+  trust levels under one word — still holds. What changed is the price. The
+  assertion path earns a receipt cheaply: we are the relying party, the
+  credential's key is in our storage, the assertion signs a challenge we
+  minted, and verification is local with no network, already inside the
+  runtime. The provider code exchange cannot mint honestly unless the
+  runtime verifies the IdP's signed ID token itself — JWKS fetch, key
+  caching, issuer and audience checks, none of it in this tree — or performs
+  the exchange. That is OIDC machinery only and does not touch passkeys.
+  **Put to Quartermaster 2026-12-08** with four options; we lean on the
+  passkey path minting while the provider path stays `fresh-evidence` and is
+  documented as the weaker kind, with runtime ID-token verification recorded
+  as the condition for OIDC becoming a real path rather than a fallback.
+  Their stated direction is passkey-only with Google very distant.
+- **`PrincipalEvidence.provider` is a plain string** carrying `webauthn` on
+  one path and an IdP id on the other, through one struct into one
+  authorization kind. The type cannot say which trust level a caller holds.
+  That is how `fresh` came to name two things, and it is why the fix is a
+  distinct kind rather than a field.
 - **Domain separation from the envelope is explicit.** The `Signer` is a
   general `sign`/`verify` over a payload string
   (`src/authority/internal.ts:77`) and the receipt reuses the envelope key,
@@ -117,10 +146,18 @@ command handler. Both producers mint one. Nothing is built yet.
   stores a `handleHash` with `revoked`/`superseded` flags
   (`src/authority/state.ts:73`). A receipt consume record is that shape,
   storing the digest and never the receipt.
-- **The portable engine mints too**, not only `credentialFromAssertion`.
-  Without a portable entry point the in-memory adapter cannot exercise the
-  path and conformance cannot cover it, and the portable packages' suites
-  must run without workerd.
+- **The portable engine mints too**, not only `credentialFromAssertion`, or
+  the in-memory adapter cannot exercise the path and conformance cannot
+  cover it — the portable suites must run without workerd. It mints as an
+  engine sibling rather than a runtime method, per the privilege rule above.
+- **The Cloudflare runtime does not verify receipts yet**, and refuses the
+  kind by name so the divergence is visible rather than reported as a
+  missing principal link. The two runtimes code against one normative
+  interface, so this is temporary and owed. Until it lands a receipt is
+  unusable in the consumer's deployment, which is why their pin does not
+  move yet. Found because `pnpm check` does not typecheck that package and
+  only `pnpm verify` does; the first two receipt commits were pushed with
+  its typecheck broken.
 - **The fresh path demands `userVerified` and says so in `amr`.** Today the
   options request `userVerification: "preferred"`, the assertion checks
   `userPresent` and never `userVerified`, and `amr` stays `["webauthn"]`
