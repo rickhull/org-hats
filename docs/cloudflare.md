@@ -155,11 +155,14 @@ Nothing is spent before it is proven, so a forged receipt cannot burn a
 real id.
 
 A deployment migrating off the legacy host-asserted `fresh-evidence` kind
-can set `refuseHostAssertedFreshEvidence` on the runtime: every fresh-mode
-command that still presents the kind logs a `host-asserted-fresh-evidence`
-warning, and with the switch on the command is refused with a named `denied`
-detail. The kind is removed at the next interface break; the switch lets a
-consumer prove it is off it first.
+sets `AUTHORITY_REFUSE_HOST_ASSERTED_FRESH_EVIDENCE` (`"1"`) in its
+environment: `runtimeFor` reads it into the runtime, so the upstream
+entrypoint carries it. Every fresh-mode command that still presents the kind
+logs a `host-asserted-fresh-evidence` warning; with the switch on the command
+is refused with a named `denied` detail. A host constructing
+`createCloudflareRuntime` directly can pass the option instead. The kind is
+removed at the next interface break; the switch lets a consumer prove it is
+off it first.
 
 ## Signing and verification keys
 

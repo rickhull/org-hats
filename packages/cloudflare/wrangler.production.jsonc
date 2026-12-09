@@ -26,6 +26,9 @@
 //                                 directory (no global registry)
 //   AUTHORITY_ACTIVATION_LIFETIME_SECONDS
 //                                 positive seconds; default 86400
+//   AUTHORITY_REFUSE_HOST_ASSERTED_FRESH_EVIDENCE
+//                                 "1" to refuse the legacy host-asserted
+//                                 fresh-evidence kind; default off
 //
 // DEMO_ROUTES is deliberately absent: the demo and harness routes refuse
 // to serve without it, so a routed deployment — and any service-binding

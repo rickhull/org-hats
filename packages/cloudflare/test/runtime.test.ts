@@ -16,6 +16,7 @@ import {
   createCloudflareRuntime,
   createEphemeralSigner,
   evidenceFromProviderCode,
+  runtimeFor,
   verificationKeyOf,
 } from "../src/runtime";
 
@@ -343,6 +344,47 @@ describe("the Cloudflare runtime's cross-coordinator rules", () => {
       expect(allowed.ok).toBe(true);
       const logged = warn.mock.calls.map((args) => String(args[0])).join("\n");
       expect(logged).toContain("host-asserted-fresh-evidence");
+    } finally {
+      warn.mockRestore();
+    }
+  }, 30_000);
+
+  it("runtimeFor reads the refusal switch from the environment [A18]", async () => {
+    await createCloudflareConformanceWorld(env);
+    const dana = CONFORMANCE_PRINCIPALS.dana;
+    const sam = CONFORMANCE_PRINCIPALS.sam;
+    const envWithDirectory = {
+      ...env,
+      AUTHORITY_ORGANIZATION_IDS: conformanceOrganizationIds().join(","),
+    } as Env;
+    const command = (idempotencyKey: string) => ({
+      interfaceVersion: AUTHORITY_INTERFACE_VERSION,
+      idempotencyKey,
+      kind: "update-actor" as const,
+      organizationId: dana.organizationId,
+      actorId: sam.actorId,
+      displayName: "Env Wired",
+      authorization: { kind: "fresh-evidence" as const, evidence: dana.evidence, operationId: MERIDIAN },
+    });
+
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      // Default: the switch is off through runtimeFor, so the legacy kind is
+      // accepted and nothing changes for a deployment that does not opt in.
+      const allowed = await (await runtimeFor(envWithDirectory)).command(command("env-switch-off"));
+      expect(allowed.ok).toBe(true);
+
+      // The env variable reaches the runtime the upstream entrypoint builds.
+      const refusing = await runtimeFor({
+        ...envWithDirectory,
+        AUTHORITY_REFUSE_HOST_ASSERTED_FRESH_EVIDENCE: "1",
+      } as Env);
+      const refused = await refusing.command(command("env-switch-on"));
+      expect(refused.ok).toBe(false);
+      if (!refused.ok) {
+        expect(refused.failure.kind).toBe("denied");
+        expect(refused.failure.detail ?? "").toContain("host-asserted");
+      }
     } finally {
       warn.mockRestore();
     }

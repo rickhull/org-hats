@@ -8,6 +8,10 @@ export interface Env {
   readonly AUTHORITY_ORGANIZATION_IDS?: string;
   /** Positive activation lifetime in seconds; defaults to 24 hours. */
   readonly AUTHORITY_ACTIVATION_LIFETIME_SECONDS?: string;
+  /** Opt-in (`"1"`): refuse a fresh-mode command authorized by the legacy
+   * host-asserted `fresh-evidence` kind. Defaults to false; the
+   * `host-asserted-fresh-evidence` warning fires either way. */
+  readonly AUTHORITY_REFUSE_HOST_ASSERTED_FRESH_EVIDENCE?: string;
   /** Ops bearer token. A deployment secret; the test var is a local value. */
   readonly OPS_TOKEN?: string;
   /** Opt-in for the demo and harness routes (`"1"`); the reference

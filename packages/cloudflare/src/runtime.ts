@@ -318,6 +318,7 @@ export const runtimeFor = async (env: Env): Promise<AuthorityRuntime> => {
     signer,
     keys: await verificationKeys(env, signer),
     organizationIds: organizationDirectory(env),
+    refuseHostAssertedFreshEvidence: env.AUTHORITY_REFUSE_HOST_ASSERTED_FRESH_EVIDENCE === "1",
   });
 };
 
