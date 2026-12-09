@@ -150,7 +150,7 @@ const rename = (receipt: unknown, key: string, to = "Renamed") =>
     key,
   );
 
-test("a valid fresh receipt authorizes a fresh-mode command", async () => {
+test("a valid fresh receipt authorizes a fresh-mode command [A18]", async () => {
   const { engine, signer } = await setup();
   okOf(await engine.runtime.command(rename(await mint(signer), "receipt-positive")));
 
@@ -200,7 +200,7 @@ test("a disabled actor cannot step up: the mint refuses", async () => {
   assert.equal(refused.failure.kind, "not-admitted");
 });
 
-test("a receipt is spent once: the second presentation is refused", async () => {
+test("a receipt is spent once: the second presentation is refused [A18]", async () => {
   const { engine, signer } = await setup();
   const receipt = await mint(signer);
   okOf(await engine.runtime.command(rename(receipt, "receipt-spend-1", "First")));
@@ -237,6 +237,50 @@ test("a receipt's principal cannot be swapped after signing", async () => {
   }));
   const result = await engine.runtime.command(rename(swapped, "receipt-swapped"));
   assert.equal(failureOf(result).kind, "invalid-signature");
+});
+
+test("a receipt's principal cannot be swapped while the signature is being checked [A18]", async () => {
+  // The static swap above is caught by the signature check. This is the
+  // same attack through the async window: the gate holds the parsed claims
+  // by reference and awaits `signer.verify`, and an in-process caller can
+  // rewrite them while the gate is suspended. The envelope path snapshots
+  // its claims before awaiting the key (src/access/verify.ts); the receipt
+  // gate must not defend less.
+  const inner = await webCryptoSigner("receipt-race");
+  // Signed for the plain actor, who administers nothing: the signature
+  // covers these claims and only these claims.
+  const receipt = await mint(inner, { principal: { organizationId: ORG, actorId: PLAIN } });
+  let raced = false;
+  const racing: Signer = {
+    keyId: inner.keyId,
+    algorithm: inner.algorithm,
+    publicKey: () => inner.publicKey(),
+    sign: (payload) => inner.sign(payload),
+    verify: async (payload, signature) => {
+      raced = true;
+      (receipt.claims as { principal: unknown }).principal = {
+        organizationId: ORG,
+        actorId: ADMIN,
+      };
+      return inner.verify(payload, signature);
+    },
+  };
+  const engine = await createTestEngine({
+    clock: fixedClock(NOW),
+    signer: racing,
+    fixtures: [fixture],
+    principalLinks: [
+      { provider: "idp", subject: "receipt-admin", organizationId: ORG, actorId: ADMIN },
+      { provider: "idp", subject: "receipt-disabled", organizationId: ORG, actorId: DISABLED },
+    ],
+    orgAdmins: { [ORG]: [ADMIN] },
+  });
+  // Without the snapshot this passes as the administrator — a receipt
+  // signed for a plain actor authorizing a roster write. The gate must use
+  // the claims the signature covered, and the plain actor is refused.
+  const result = await engine.runtime.command(rename(receipt, "receipt-race"));
+  assert.ok(raced, "the gate awaited the signer, so the race window is real");
+  assert.equal(failureOf(result).kind, "denied");
 });
 
 test("an org-scoped command accepts a receipt minted at any operation", async () => {

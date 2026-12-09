@@ -2,7 +2,13 @@
 
 import { ensureColumn, initializeSchema, type SchemaMigration } from "./sql";
 
-export const ORGANIZATION_SCHEMA_VERSION = "7";
+export const ORGANIZATION_SCHEMA_VERSION = "8";
+
+const SPENT_RECEIPTS = `CREATE TABLE IF NOT EXISTS spent_receipts (
+  digest TEXT PRIMARY KEY,
+  expires_at INTEGER NOT NULL,
+  created_at INTEGER NOT NULL
+)`
 
 const ACTIVATION_REQUESTS = `CREATE TABLE IF NOT EXISTS activation_requests (
   request_id TEXT PRIMARY KEY,
@@ -77,6 +83,7 @@ const TABLES: readonly string[] = [
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL
   )`,
+  SPENT_RECEIPTS,
 ];
 
 export const organizationMigrations: readonly SchemaMigration[] = [
@@ -132,6 +139,14 @@ export const organizationMigrations: readonly SchemaMigration[] = [
     // the challenge became operation-scoped when login turned usernameless;
     // the organization keeps the credential and the counter, not the ceremony
     apply: (sql) => sql.exec("DROP TABLE IF EXISTS webauthn_assertion_challenges"),
+  },
+  {
+    version: "8",
+    name: "spent-receipts",
+    // single-use for fresh-evidence receipts, durable where the portable
+    // engine's spent set is coordinator-scoped: the digest is stored and
+    // never the receipt, the same rule refresh handles follow
+    apply: (sql) => sql.exec(SPENT_RECEIPTS),
   },
 ];
 

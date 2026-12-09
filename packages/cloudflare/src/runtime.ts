@@ -7,6 +7,9 @@ import {
   FRESH_RECEIPT_FORMAT,
   FRESH_RECEIPT_VERSION,
   isFailed,
+  isFreshAuthorization,
+  parseFreshReceipt,
+  sha256Hex,
   type AccessEnvelopeClaimsV1,
   type AccessFromEvidenceInput,
   type AccessIssue,
@@ -294,13 +297,11 @@ export const organizationDirectory = (env: Env): readonly string[] =>
     .map((id) => id.trim())
     .filter((id) => id.length > 0);
 
-/** The one activation-secret digest rule: SHA-256 over UTF-8, lowercase hex.
- * The public activation methods and the WebAuthn ceremonies share it, so a
- * host hashes nothing and the coordinator matches every door by one rule. */
-export const activationSecretHash = async (secret: string): Promise<string> => {
-  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", utf8(secret)));
-  return [...digest].map((byte) => byte.toString(16).padStart(2, "0")).join("");
-};
+/** The one activation-secret digest rule: SHA-256 over UTF-8, lowercase hex,
+ * stated as the shared primitive rather than restated — the receipt gate
+ * hashes spend ids with the same rule, so one implementation answers for
+ * every digest this package takes. */
+export const activationSecretHash = (secret: string): Promise<string> => sha256Hex(secret);
 
 /** The worker's runtime, built from its configuration: the signer, the
  * verification key set, and the organization directory. */
@@ -516,14 +517,79 @@ export const createCloudflareRuntime = (options: CloudflareRuntimeOptions): Auth
       };
     }
     if (command.authorization.kind === "fresh-receipt") {
-      // The portable engine verifies receipts; this runtime does not yet.
-      // Refused by name rather than left to fall through to the evidence
-      // branch, where the receipt would be read as an absent evidence value
-      // and reported as a missing principal link — a misleading refusal for
-      // a kind this runtime simply does not verify
-      // (plans/fresh_evidence_receipt.md). The two runtimes code against one
-      // normative interface, so this divergence is temporary and visible.
-      return failed({ kind: "denied", detail: "fresh receipts are not verified by this runtime" });
+      // The receipt gate, mirroring `receiptGate` in the portable
+      // organization coordinator — the two runtimes implement one normative
+      // interface, so the order is the portable gate's: parse (which
+      // snapshots the claims the signature covers), then the signature
+      // under the key the receipt names from the rotation-aware set, then
+      // expiry and future-dating, then the operation binding, then the
+      // single use. Nothing is spent before it is proven, so a forged
+      // receipt cannot burn a real id — and the binding precedes the spend,
+      // so a receipt refused for another operation's command stays
+      // spendable at its own.
+      const parsed = parseFreshReceipt(command.authorization.receipt);
+      if ("kind" in parsed) return failed(parsed);
+      const { claims, keyId, signature } = parsed;
+      const key = keys.get(keyId);
+      if (key === undefined) {
+        return failed({ kind: "invalid-signature", detail: `unknown key id ${keyId}` });
+      }
+      // A key predicate that throws has not verified anything — the same
+      // rule the envelope verifier states as a value rather than an
+      // exception.
+      let signed: boolean;
+      try {
+        signed = await key.verify(canonicalJson(claims as never), signature);
+      } catch {
+        signed = false;
+      }
+      if (!signed) return failed({ kind: "invalid-signature" });
+      const at = now();
+      if (at >= claims.exp) return failed({ kind: "expired" });
+      // A receipt dated in the future is not fresh evidence of anything;
+      // the issuer's own clock set `iat`, so a forward `iat` means the
+      // value did not come from this issuer's present.
+      if (claims.iat > at) {
+        return failed({ kind: "unauthenticated", detail: "the receipt is dated in the future" });
+      }
+      if (operationId !== undefined && claims.operationId !== operationId) {
+        return failed({ kind: "wrong-binding", detail: "receipt belongs to another operation" });
+      }
+      // Single use, spent at the organization the signed claims name — the
+      // owner of the principal the receipt resolves, and the one site every
+      // presentation of this receipt reaches whatever command class carries
+      // it, so one table answers for all of them. Durable where the
+      // portable engine's set is coordinator-scoped: this is the deployment
+      // that moves the consumer's pin.
+      const digest = await sha256Hex(`${claims.operationId}/${claims.jti}`);
+      const spent = await call<{ spent: true }>(
+        organization(claims.principal.organizationId),
+        "POST",
+        "/spend-receipt",
+        { digest, expiresAt: claims.exp },
+      );
+      if (!spent.ok || spent.value === undefined) return failed(spent.failure ?? { kind: "unavailable" });
+      // The principal comes from the claims the signature covered, resolved
+      // live at the organization: the live read is the disable gate, and a
+      // receipt is never the revocation promise.
+      const actor = await call<{
+        readonly actorId: string;
+        readonly displayName?: string;
+        readonly disabled: boolean;
+        readonly administrator: boolean;
+      }>(
+        organization(claims.principal.organizationId),
+        "GET",
+        `/actor?actorId=${encodeURIComponent(claims.principal.actorId)}`,
+      );
+      if (!actor.ok || actor.value === undefined) return failed(actor.failure ?? { kind: "unavailable" });
+      if (actor.value.disabled) return failed({ kind: "not-admitted", detail: "actor disabled" });
+      return {
+        organizationId: claims.principal.organizationId,
+        actorId: claims.principal.actorId,
+        adminOfOperation: false,
+        adminOfOrganization: actor.value.administrator,
+      };
     }
     const policy = commandPolicy(command.kind);
     const preferred = policy !== undefined && !policy.operationBound && "organizationId" in command
@@ -826,7 +892,7 @@ export const createCloudflareRuntime = (options: CloudflareRuntimeOptions): Auth
     const denyOrganization = (): CommandResult =>
       deny({ kind: "denied", detail: "the caller does not administer this organization" });
 
-    if (policy.mode === "fresh" && input.authorization.kind !== "fresh-evidence") {
+    if (policy.mode === "fresh" && !isFreshAuthorization(input.authorization)) {
       return deny({ kind: "denied", detail: policy.freshDetail ?? "fresh evidence is required" });
     }
     if (policy.sameOrganization && "organizationId" in input &&
@@ -855,7 +921,7 @@ export const createCloudflareRuntime = (options: CloudflareRuntimeOptions): Auth
         break;
       case "operation-admin-or-org-owner":
         if (!authorized.adminOfOperation) {
-          if (input.authorization.kind !== "fresh-evidence") {
+          if (!isFreshAuthorization(input.authorization)) {
             return deny({ kind: "denied", detail: "owner retirement requires fresh evidence" });
           }
           if (!authorized.adminOfOrganization) return denyOrganization();

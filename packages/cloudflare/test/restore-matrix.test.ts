@@ -271,20 +271,25 @@ describe("the restore matrix", () => {
     const source = await exportCoordinator("organization", "org-4c1f9a2e");
 
     // schema 4 added credentials; schema 5 added the registration challenge
-    // column; schema 6 adds the assertion-challenge table. A snapshot taken
-    // between those steps must still restore: the supported set is every
-    // version this coordinator has shipped, not only the current one.
-    for (const version of ["4", "5", "6"]) {
+    // column; schema 6 added the assertion-challenge table; schema 8 added
+    // spent receipts. A snapshot taken between those steps must still
+    // restore: the supported set is every version this coordinator has
+    // shipped, not only the current one.
+    for (const version of ["4", "5", "6", "7"]) {
       const tables = { ...source.tables };
       delete tables["webauthn_assertion_challenges"];
       if (version === "4") delete tables["credentials"];
+      if (version !== "8") delete tables["spent_receipts"];
       const target = `org-restore-shipped-${version}`;
       const restored = await restore("organization", target, { ...source, schemaVersion: version, tables });
       expect(restored.status, version).toBe(200);
       expect(restored.body.ok, version).toBe(true);
       const after = await exportCoordinator("organization", target);
-      expect(after.schemaVersion, version).toBe("7");
+      expect(after.schemaVersion, version).toBe("8");
       expect(after.tables["actors"]).toHaveLength(source.tables["actors"]?.length ?? 0);
+      expect(after.tables["spent_receipts"], "a table the older schema lacked restores empty").toEqual(
+        version === "8" ? (source.tables["spent_receipts"] ?? []) : [],
+      );
     }
   }, 60_000);
 
@@ -310,7 +315,7 @@ describe("the restore matrix", () => {
     const futureOrganization = await restore(
       "organization",
       "org-restore-matrix-future",
-      { ...organizationSnapshot, schemaVersion: "8" },
+      { ...organizationSnapshot, schemaVersion: "9" },
     );
     expect(futureOrganization.body.failure?.kind).toBe("invalid-command");
   }, 60_000);

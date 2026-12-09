@@ -605,6 +605,32 @@ export class OrganizationAuthority extends DurableObject<Env> {
     });
   }
 
+  /** Spend a fresh-evidence receipt, once. The single-use control the
+   * portable engine holds in coordinator memory holds here in storage, so
+   * it survives restart and the export → wipe → restore drill. The digest
+   * is stored and never the receipt — the rule refresh handles follow —
+   * and pruning is bounded by the receipt's own expiry, so the table
+   * cannot outgrow the step-ups actually taken.
+   *
+   * A control, not a command: no audit row, because the act the receipt
+   * authorizes audits itself with its `byActorId`, and a spend row would
+   * double-count every fresh-mode act in the stream. The idempotency
+   * `claims` table is the precedent for a replay control that carries no
+   * audit of its own. */
+  private spendReceipt(input: { readonly digest: string; readonly expiresAt: number }): Result<{ spent: true }> {
+    const at = now();
+    return this.ctx.storage.transactionSync(() => {
+      this.ctx.storage.sql.exec("DELETE FROM spent_receipts WHERE expires_at <= ?", at);
+      const existing = this.one("SELECT 1 AS present FROM spent_receipts WHERE digest = ?", input.digest);
+      if (existing !== undefined) return failure("unauthenticated", "the receipt is already spent");
+      this.ctx.storage.sql.exec(
+        "INSERT INTO spent_receipts (digest, expires_at, created_at) VALUES (?, ?, ?)",
+        input.digest, input.expiresAt, at,
+      );
+      return value({ spent: true });
+    });
+  }
+
   private invite(invitationId: string, operationId: string): Result<{ invitationId: string }> {
     if (this.organizationId() === undefined) return failure("unavailable", "organization is not bootstrapped");
     const at = now();
@@ -955,7 +981,7 @@ export class OrganizationAuthority extends DurableObject<Env> {
   }
 
   private reset(): Result<{ reset: true }> {
-    for (const table of ["organization", "actors", "principal_links", "activation_requests", "org_admins", "invitations", "audit", "claims", "outbox"]) {
+    for (const table of ["organization", "actors", "principal_links", "activation_requests", "org_admins", "invitations", "audit", "claims", "outbox", "spent_receipts"]) {
       this.ctx.storage.sql.exec(`DELETE FROM ${table}`);
     }
     return value({ reset: true });
@@ -1448,6 +1474,7 @@ export class OrganizationAuthority extends DurableObject<Env> {
       activationAccept: (input) => this.activationAccept(input),
       revokeActivation: (input) => this.revokeActivation(input),
       unlinkPrincipal: (input) => this.unlinkPrincipal(input),
+      spendReceipt: (input) => this.spendReceipt(input),
       invite: (invitationId, operationId) => this.invite(invitationId, operationId),
       intakeParticipationRevoked: (operationId) => this.intakeParticipationRevoked(operationId),
       drain: () => this.drain(),

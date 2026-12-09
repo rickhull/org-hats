@@ -1,10 +1,13 @@
 # Now — small actionable items
 
-- [ ] Verify receipts in the Cloudflare runtime, which today refuses the
-      kind by name. From
-      [`fresh_evidence_receipt.md`](fresh_evidence_receipt.md); done when the
-      portable refusal cases hold against that runtime too and the consumer's
-      deployment can spend a receipt. Until then their pin does not move.
+- [ ] Bump `AUTHORITY_INTERFACE_VERSION` 4 → 5 with its version-refusal
+      case, write the receipt into the authority seam of
+      `docs/authority_redesign.md`, and tag `v5.0.0` for the consumer's
+      pin. From
+      [`fresh_evidence_receipt.md`](fresh_evidence_receipt.md); done when a
+      version-4 command is refused `wrong-interface-version` proven red
+      before the bump, the seam doc carries the receipt, the gates pass,
+      and the tag is verified with `bin/check-version`.
 - [ ] Run `pnpm verify`, not `pnpm check`, before handing back any change to
       `src/` — only the former typechecks `packages/cloudflare`, and two
       commits were pushed with that package broken.

@@ -296,11 +296,28 @@ export const parseFreshReceipt = (receipt) => {
             return { kind: "unauthenticated", detail: "the receipt's amr is not a list of strings" };
         }
     }
+    // The claims are returned as a copy the caller cannot race. The gate
+    // awaits the signature check with the claims in hand, and an in-process
+    // caller that rewrote them mid-await would swap the principal the
+    // signature covered. The envelope path snapshots for the same reason
+    // (src/access/verify.ts); here the parser is the boundary, so every gate
+    // — present and future — inherits the defense rather than restating it.
+    // Structural rather than JSON round-trip: a hostile extra field a
+    // JSON.stringify would throw on must not turn a closed refusal into an
+    // exception.
     return {
         keyId: carriage.keyId,
         signature: carriage.signature,
-        claims: claims,
+        claims: claimsCopy(claims),
     };
+};
+const claimsCopy = (value) => {
+    if (Array.isArray(value))
+        return value.map((child) => claimsCopy(child));
+    if (typeof value === "object" && value !== null) {
+        return Object.fromEntries(Object.entries(value).map(([name, child]) => [name, claimsCopy(child)]));
+    }
+    return value;
 };
 /** The one named conversion at the signing seam: structured claims become
  * the JSON model canonical serialization addresses. TypeScript cannot see

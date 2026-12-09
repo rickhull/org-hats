@@ -18,8 +18,11 @@ storage:
   organization record, actors, verified-principal links, organization
   administrators, activation-request digests and lifecycle timestamps,
   invitations received, audit, idempotency claims, the
-  outbox, and the sealed identity-provider configuration (stored
-  opaquely; parsed only by the provider-callback exchange).
+  outbox, the sealed identity-provider configuration (stored
+  opaquely; parsed only by the provider-callback exchange), and the spent
+  ids of fresh-evidence receipts — the single-use control, digest only and
+  never the receipt, held at the organization the signed claims name
+  (`specs/authority.md` A18).
 - **`OperationAuthority`** (`src/operation.ts`) — operation-local
   authority: the operation hostname slug, sites (including their canonical
   paths and alias labels), teams, grants, participation, the policy version,
@@ -134,6 +137,18 @@ coordinator that cannot answer is a closed `unavailable`, never an
 exception through the service binding. `request-access` is the exception to
 the administrator path: it takes the evidence the command carries, and
 needs no administrator.
+
+A receipt presented as command authorization goes through the same
+discipline, mirroring the portable gate (`specs/authority.md` A18): parsed
+and signature-checked at the Worker against the rotation-aware key set,
+expiry and issue time bounded by the runtime's own clock, bound to the
+command's operation where the command is operation-bound (an org-scoped
+command accepts a receipt minted at any operation, as it accepts an
+envelope), and spent — once, durably, at the organization the signed claims
+name — before the principal resolves. Both signed formats carry the
+format marker, so a receipt never verifies as an envelope nor the reverse.
+Nothing is spent before it is proven, so a forged receipt cannot burn a
+real id.
 
 ## Signing and verification keys
 
@@ -326,10 +341,10 @@ control must not use apex-scoped credentials. And **attestation is handled,
 never required**: `none` and packed self-attestation parse and verify, but
 no trust path, format, or authenticator model is demanded.
 
-Credentials are organization-owned facts (organization schema 7 keeps the
-credential table; the transient assertion-challenge table of schema 6 was
-dropped when the challenge moved to the operation, whose schema 8 now holds
-it). Both are carried by `/ops/export` and `/ops/restore` — every shipped
+Credentials are organization-owned facts (the organization keeps the
+credential table, added at its schema 4; the transient assertion-challenge
+table of schema 6 was dropped when the challenge moved to the operation,
+whose schema 8 now holds it). Both are carried by `/ops/export` and `/ops/restore` — every shipped
 schema restores — credentials survive an operation delete and
 `forget-operation` untouched, and are removed by `unlink-principal` as part
 of the documented identity reset. Recovery is the working order: unlink,
@@ -521,9 +536,13 @@ Durable Object's internal inspection view, and it includes the derived
 restorable authority state.
 Restore is typed and atomic; a failed restore leaves the previous state
 intact. Refresh handles issued before a wipe survive the export → wipe →
-restore round trip: recovery does not strand a session.
+restore round trip: recovery does not strand a session. Spent receipt ids
+survive it too: a receipt spent before the wipe is still spent after the
+restore, so recovery does not reopen a replay window inside a receipt's
+own lifetime.
 
-The operation schema is 7 and the organization schema is 3. Older exports
+The operation schema is 8 and the organization schema is 8 (organization
+schema 8 added the spent-receipt table). Older exports
 restore into them — every schema either coordinator has shipped is accepted,
 so a schema bump never strands an export taken before it: columns the older
 snapshot did not carry read as null, teams from an export without a status

@@ -164,7 +164,7 @@ test("every coordinator table's schema equals its export spec", () => {
     }
     // Parser sanity: a reformat that hides the DDL from this guard must
     // fail it, not pass vacuously.
-    const minimum = coordinator === "organization" ? 10 : 12;
+    const minimum = coordinator === "organization" ? 11 : 12;
     if (ddl.size < minimum) {
       problems.push(`${files[coordinator]}: expected at least ${minimum} tables, parsed ${ddl.size}`);
     }
@@ -198,7 +198,7 @@ test("every coordinator table's schema equals its export spec", () => {
     }
   }
 
-  const expectedTables = { organization: 10, operation: 12 };
+  const expectedTables = { organization: 11, operation: 12 };
   for (const coordinator of ["organization", "operation"] as const) {
     if (specs[coordinator].size !== expectedTables[coordinator]) {
       problems.push(

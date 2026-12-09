@@ -72,6 +72,7 @@ export interface OrganizationRouteHost {
     readonly backupEligible: boolean;
     readonly backedUp: boolean;
   }): Result<unknown>;
+  spendReceipt(input: { readonly digest: string; readonly expiresAt: number }): Result<{ spent: true }>;
   credentialFor(credentialId: string): Result<unknown>;
   updateCredentialCounter(credentialId: string, signCount: number): Result<unknown>;
   forgetOperation(operationId: string): Result<unknown>;
@@ -201,6 +202,15 @@ export const handleOrganizationRequest = async (
       return json(url.pathname === "/revoke-activation"
         ? host.revokeActivation(input)
         : host.unlinkPrincipal(input));
+    }
+
+    if (request.method === "POST" && url.pathname === "/spend-receipt") {
+      const body = await readBody(request);
+      const result = host.spendReceipt({
+        digest: asString(body["digest"], "digest"),
+        expiresAt: asWholeNumber(body["expiresAt"], "expiresAt"),
+      });
+      return json(result, result.ok ? 200 : 400);
     }
 
     if (request.method === "POST" && url.pathname === "/invite") {

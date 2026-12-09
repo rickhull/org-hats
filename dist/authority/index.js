@@ -24,6 +24,16 @@ export { defineWorld } from "./world.js";
 export { AIRLIFT, DANA_OKAFOR, FESTIVAL, FESTIVAL_BOOTH_COUNT, HARBOR_LOGISTICS, PROFESSIONAL_OPERATION, TWINS, } from "./twins.js";
 export { createInMemoryAuthority } from "./engine.js";
 export { assembleAccessClaims } from "./claims.js";
+export { 
+// The fresh-mode kind rule, shared with the second runtime: its command
+// gate asks the same question the portable gates do, and a copied
+// two-kind literal is a control that drifts — it drifted once on the
+// portable side already (src/authority/internal.ts).
+isFreshAuthorization, 
+// The digest primitive both receipt gates hash their spend ids with, the
+// way both sign with `canonicalJson`: one rule across runtimes, not two
+// implementations that agree by accident.
+sha256Hex, } from "./internal.js";
 export { ACCESS_ENVELOPE_FORMAT, ACCESS_ENVELOPE_VERSION, actorId, canonicalJson, epochSeconds, 
 // The receipt format, its parser, and its claims travel to any runtime that
 // mints or verifies one. A second runtime implements the same normative

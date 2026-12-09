@@ -75,7 +75,19 @@ export {
 
 export { createInMemoryAuthority } from "./engine.ts";
 export { assembleAccessClaims } from "./claims.ts";
-export type { AccessClaimsInput, AuthenticationFacts } from "./claims.ts";export type {
+export type { AccessClaimsInput, AuthenticationFacts } from "./claims.ts";
+export {
+  // The fresh-mode kind rule, shared with the second runtime: its command
+  // gate asks the same question the portable gates do, and a copied
+  // two-kind literal is a control that drifts — it drifted once on the
+  // portable side already (src/authority/internal.ts).
+  isFreshAuthorization,
+  // The digest primitive both receipt gates hash their spend ids with, the
+  // way both sign with `canonicalJson`: one rule across runtimes, not two
+  // implementations that agree by accident.
+  sha256Hex,
+} from "./internal.ts";
+export type {
   ClockLike,
   InMemoryAuthorityConfig,
   InMemoryAuthorityHandle,

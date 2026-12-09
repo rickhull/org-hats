@@ -299,3 +299,26 @@ organization's fresh evidence, `admit`/operation retirement by an operation
 administrator).
 *If it breaks:* an organization fields teams without the operation's
 admission, or a retired team keeps granting reach.
+
+### A18 — Fresh-mode commands take a signed, single-use receipt
+
+A fresh-mode command is authorized by a fresh-evidence receipt the issuer
+signed over a principal it verified itself: format and claims parsed at the
+boundary, the signature checked under the issuer's verification keys, expiry
+and issue time bounded by the verifier's own clock, the operation binding
+enforced where the command is operation-bound, and the receipt spent at its
+first presentation — nothing spent before it is proven. The claims the
+signature covered are the claims the gate uses: the parser hands back a copy,
+so a caller cannot rewrite them while the signature is being checked. In the
+deployed runtime the spent id is durable, held at the organization the
+signed claims name, and survives the export → wipe → restore drill.
+
+*Held by:* `receiptGate` in the portable organization coordinator and the
+receipt gate in the Cloudflare runtime's authorization path;
+`tests/fresh-receipt.test.ts` and
+`packages/cloudflare/test/receipt-verifier.test.ts`, every refusal proven by
+removing its own control; the spent-receipt table in organization storage
+with its restore-matrix case.
+*If it breaks:* a receipt replays, outlives its window, crosses operations,
+or authorizes a principal its signature never covered — and "fresh" stops
+meaning that the issuer verified this principal just now.

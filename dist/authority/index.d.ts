@@ -11,6 +11,7 @@ export { AIRLIFT, DANA_OKAFOR, FESTIVAL, FESTIVAL_BOOTH_COUNT, HARBOR_LOGISTICS,
 export { createInMemoryAuthority } from "./engine.js";
 export { assembleAccessClaims } from "./claims.js";
 export type { AccessClaimsInput, AuthenticationFacts } from "./claims.js";
+export { isFreshAuthorization, sha256Hex, } from "./internal.js";
 export type { ClockLike, InMemoryAuthorityConfig, InMemoryAuthorityHandle, SignerLike, VerificationKeyMaterial, } from "./engine.js";
 export type { AccessEnvelopeClaimsV1, ActorId, EpochSeconds, Failed, Failure, FreshReceiptClaimsV1, GrantTarget, FailureKind, IdempotencyKey, IssuerInterfaceVersion, JsonValue, OperationId, OrganizationId, ParsedFreshReceipt, RefreshHandle, RefreshHandleOutcome, SiteBinding, SiteId, SignedAccessEnvelope, SignedFreshReceipt, TeamId, Unbranded, } from "../contract.js";
 export { ACCESS_ENVELOPE_FORMAT, ACCESS_ENVELOPE_VERSION, actorId, canonicalJson, epochSeconds, FRESH_RECEIPT_FORMAT, FRESH_RECEIPT_VERSION, isFailed, operationId, organizationId, parseFreshReceipt, siteId, teamId, } from "../contract.js";

@@ -1,16 +1,18 @@
-# Fresh-evidence receipts — both producers mint, the Cloudflare verifier owed
+# Fresh-evidence receipts — the verifier landed in both runtimes; the bump and tag owed
 
 **Landed 2026-12-08**: the receipt type and parser, the third authorization
 kind, the portable verification gate, the positive case proven red before it
 was green, and the refusal cases each proven by removing its own control.
-**Both producers now mint**, and the `userVerified` demand landed with the
-assertion mint.
+**Both producers now mint**, the `userVerified` demand landed with the
+assertion mint, and **the Cloudflare runtime verifies receipts** — the
+portable refusal cases hold against that runtime too, single use is durable
+there, and a portably-minted receipt is spent by it.
 
-Still owed, and in this order: the **Cloudflare receipt verifier** — until it
-exists the consumer's deployment can mint a receipt it cannot spend, which is
-why their pin does not move — then the 4 → 5 interface bump with its
+Still owed, and in this order: the **4 → 5 interface bump** with its
 version-refusal case, the receipt in the authority seam of
-`docs/authority_redesign.md`, and a `v5.0.0` tag.
+`docs/authority_redesign.md`, and a `v5.0.0` tag. The verifier was the item
+that held the consumer's pin; the bump is what refuses an older runtime
+cleanly, so nothing tags before it.
 
 **The refusal evidence.** Each control was disabled, the suite run, and the
 file restored byte-for-byte; every case failed with its control gone and
@@ -45,8 +47,31 @@ construction. The portable mint signs `canonicalJson(asJson(claims))` and the
 Cloudflare mint `canonicalJson(claims as never)`, and `asJson` is a pure cast
 (`src/contract.ts:667`) — so the expressions are the same expression. A test
 asserting the Cloudflare signature over the Cloudflare canonicalization would
-only agree with itself; the real cross-runtime check is the Cloudflare
-verifier accepting a portably-minted receipt, and it arrives with that slice.
+only agree with itself; the real cross-runtime check **landed with the
+verifier**: the Cloudflare gate accepting — and spending — a receipt the
+portable engine minted, under the portable engine's own key.
+
+The Cloudflare verifier adds nine more, proven the same way against its
+suite (`packages/cloudflare/test/receipt-verifier.test.ts`). Each removal
+produced exactly one failing case except the two noted, and every failure
+named its control rather than a shared `denied`:
+
+| Control removed | Case that failed |
+| --- | --- |
+| receipt signature | a receipt's principal cannot be swapped after signing |
+| the key-set lookup | a receipt naming an unknown key id is refused |
+| expiry | an elapsed receipt is refused |
+| future-dated `iat` | a receipt dated in the future is refused |
+| operation binding | a receipt minted for one operation does not authorize a command in another |
+| single use (the organization's spent check) | three: second presentation; the portably-minted receipt's replay; the spent receipt after export → wipe → restore |
+| the disabled gate | a disabled actor cannot spend a receipt |
+| the Worker's fresh-mode gate | all five cases that must accept a receipt |
+| the spent-receipt export spec | the restore-survival case |
+
+The format-marker pair is absent from this table on purpose: the Cloudflare
+gate reuses the portable parsers, whose markers were already proven by
+removal in the portable suite — there is no Cloudflare-local control to
+delete.
 
 A note on the proof harness, because it nearly produced a false result. The
 first version scraped `node --test`'s human `spec` reporter, matched nothing
@@ -97,18 +122,32 @@ What landed, precisely:
 - `okOf` in `tests/helpers.ts` now reports the failure detail, because
   several gates share the `denied` kind and a bare kind made a red test an
   unreliable record of which control refused.
+- Landed 2026-12-08 with the verifier: the receipt gate in the Cloudflare
+  runtime's authorization path (parse, key-set signature, expiry,
+  future-`iat`, binding, spend, live principal read); `spendReceipt` on the
+  organization coordinator with the `spent_receipts` table — organization
+  schema 8, carried by export and restore, cleared by reset, pruned by
+  `exp`; `isFreshAuthorization` and `sha256Hex` exported from
+  `org-hats/authority` and used by the Worker's fresh-mode gates and the
+  digest; the parser's claim snapshot (above); `specs/authority.md` A18;
+  the receipt-verifier suite (12 cases) and the restore-matrix survival
+  case; the schema drills updated for organization schema 8.
 
 Two limits recorded rather than hidden:
 
-- **The spent-id set is coordinator-scoped**, so it does not survive
-  restore. A restored snapshot forgets which receipts were spent, bounding
-  a replay to one use inside a receipt's own lifetime. The deployed runtime
-  holds this in a table.
+- **The portable spent-id set is coordinator-scoped**, so it does not
+  survive restore. A restored snapshot forgets which receipts were spent,
+  bounding a replay to one use inside a receipt's own lifetime. Landed
+  2026-12-08 on the deployment side: the Cloudflare organization holds
+  spent ids in the `spent_receipts` table, which survives the export → wipe
+  → restore drill, so the limit is the in-memory engine's alone — a
+  reference-and-test-seam bound, not a deployment bound.
 - ~~**No producer mints a receipt yet.**~~ Closed 2026-12-08: both producers
-  mint. The remaining asymmetry is the other end — the Cloudflare runtime
-  mints receipts and still refuses the kind by name, so in that deployment a
-  receipt is minted and unspendable. Narrower than the old limit and visible
-  by design, but it is why the consumer's pin holds.
+  mint, and ~~the Cloudflare runtime refuses the kind by name~~ closed the
+  same day: the runtime verifies receipts, so in that deployment a receipt
+  is minted and spendable. The remaining asymmetry is only the interface
+  version — an older runtime still accepts the kind's carriers at version
+  4 — which is the bump's to close.
 
 Fresh-mode commands demand `authorization.kind === "fresh-evidence"`, and
 that kind carries a `PrincipalEvidence` struct the host fills in
@@ -220,14 +259,50 @@ command handler. Both producers mint one. Nothing is built yet.
   the in-memory adapter cannot exercise the path and conformance cannot
   cover it — the portable suites must run without workerd. It mints as an
   engine sibling rather than a runtime method, per the privilege rule above.
-- **The Cloudflare runtime does not verify receipts yet**, and refuses the
-  kind by name so the divergence is visible rather than reported as a
-  missing principal link. The two runtimes code against one normative
-  interface, so this is temporary and owed. Until it lands a receipt is
-  unusable in the consumer's deployment, which is why their pin does not
-  move yet. Found because `pnpm check` does not typecheck that package and
-  only `pnpm verify` does; the first two receipt commits were pushed with
-  its typecheck broken.
+- ~~**The Cloudflare runtime does not verify receipts yet.**~~ Landed
+  2026-12-08, and the divergence was visible exactly as intended while it
+  lasted: the refusal by name was what the positive case was proven red
+  against. The gate now lives in the runtime's authorization path and
+  mirrors `receiptGate` check for check; the kind's carriers are spent in
+  the consumer's deployment, which is what moves their pin. (The original
+  finding that the package's typecheck was invisible to `pnpm check` stands
+  — only `pnpm verify` sees it; the first two receipt commits were pushed
+  with it broken.)
+- **The spend lives at the organization the signed claims name**, in a
+  `spent_receipts` table (organization schema 8), not at the operation the
+  receipt names. Decided 2026-12-08 while landing the verifier: every
+  presentation of a receipt must reach one site or single use is two uses,
+  and the claims fix the organization while the command class does not — an
+  org-scoped roster command executes at the organization, an operation-
+  bound team write executes at the operation, so an operation-side table
+  would need a cross-coordinator write for exactly the commands at the
+  centre of this change, and would address a Durable Object named by an
+  operation that may never have been bootstrapped. The organization is also
+  the owner of the principal the receipt resolves and the site the mint
+  resolved it at. Durable — SQLite across restarts, the table carried by
+  export/restore, pruned by each receipt's own `exp` — where the portable
+  engine's set is coordinator memory. A control, not a command: no audit
+  row, because the authorized act audits itself with its `byActorId` and a
+  spend row would double-count every fresh-mode act; the `claims` table is
+  the precedent.
+- **The Cloudflare gate shares the portable controls rather than restating
+  them.** `isFreshAuthorization` — replacing two `fresh-evidence` literals
+  in the Worker's command gate, the exact drift the shared helper was
+  created to stop on the portable side — and `sha256Hex`, the digest
+  primitive both gates hash spend ids with, the way both already sign with
+  `canonicalJson`. Both are new exports from `org-hats/authority`, additive
+  to the v4 surface and re-reviewed with the bump.
+- **The parser owns the claim snapshot.** Found while porting: the gate
+  awaits the signature check holding the parsed claims by reference, and an
+  in-process caller could rewrite them mid-await — the envelope path
+  snapshots before awaiting the key (`src/access/verify.ts`), and the
+  receipt gate defended less. Proven red first: a receipt signed for a
+  plain actor authorized an administrator's roster write when its claims
+  were swapped during verification. Fixed in `parseFreshReceipt`, which now
+  returns a copy — structurally, not by JSON round-trip, so a hostile extra
+  field `stringify` would throw on cannot turn a closed refusal into an
+  exception — so every gate, present and future, inherits the defense from
+  the boundary instead of restating it.
 - **The receipt is optional at both sites, and its absence is never an
   authorization answer.** Decided 2026-12-08 while landing the producers,
   because both sites have a legitimate success that mints nothing and
@@ -332,15 +407,15 @@ only after it is green:
    the `userVerified` demand and `uv` in `amr`, the exchange site beside
    the ID-token verification it already performed, each control proven by
    removal against the Cloudflare suite.
+6. ~~**The Cloudflare runtime verifies receipts.**~~ Done 2026-12-08: the
+   positive case was proven red against the by-name refusal first, then the
+   gate landed with its durable spend, then each control was proven by
+   removal (the table above).
 
-What remains, in this order: the **Cloudflare receipt verifier** — the
-portable gate's checks port across, but single-use there means durable
-storage in a Durable Object, so the slice carries a schema bump,
-export/restore handling, and restore-matrix coverage — then the 4 → 5
-interface bump with its version-refusal case, the receipt in the authority
-seam of `docs/authority_redesign.md`, and a `v5.0.0` tag. Nothing tags
-before the verifier exists: a receipt the consumer's deployment cannot
-spend is not a release.
+What remains, in this order: the **4 → 5 interface bump** with its
+version-refusal case, then the receipt in the authority seam of
+`docs/authority_redesign.md`, and a `v5.0.0` tag. Nothing tags before the
+bump: a v5 tag on a version-4 interface would be a lie about what refuses.
 
 One case from Quartermaster's fourth question remains, because nothing to
 test exists yet:
@@ -362,12 +437,12 @@ receipt, proven by removing the `userVerified` gate on minting.
 - `AUTHORITY_INTERFACE_VERSION` is 5, `bin/check` and `pnpm verify` pass,
   and `dist/` is rebuilt and handed back with `src/`.
 - The conformance cases above are in the suite, each shown red before its
-  implementation. The portable and producer cases are; the
+  implementation. The portable, producer, and verifier cases are; the
   version-refusal case arrives with the bump.
 - `docs/authority_redesign.md` carries the receipt in the authority seam,
   and `specs/passkeys.md` and `specs/authority.md` carry its invariants with
-  ids. `specs/passkeys.md` W10 landed 2026-12-08; the authority seam and
-  the authority-side invariant are the verifier and bump slices' to write.
+  ids. `specs/passkeys.md` W10 and `specs/authority.md` A18 landed 2026-12-08;
+  the authority-seam section is the bump slice's to write.
 - ~~`docs/consumer-passkey.md` § What the runtime does not say no longer
   defers the `amr` value, because it has landed.~~ Closed 2026-12-08.
 - Quartermaster has re-reviewed the interface change — the v4.0.0 surface is
