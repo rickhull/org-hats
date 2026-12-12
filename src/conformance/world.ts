@@ -36,6 +36,11 @@ export const INVITEE_ORG = organizationId("org-invitee");
 export const INVITEE_ACTOR = actorId("actor-inv-lead");
 export const INVITEE_UNCLAIMED = actorId("actor-inv-unclaimed");
 export const INVITEE_SECOND_ADMIN = actorId("actor-inv-admin");
+/** A minted-shape id that entered by seeding rather than by `create-actor`:
+ * the fixture declares it, so no command advanced a counter past it. The
+ * mint must still not land on it, which is what makes this a fixture fact
+ * and not something a case can set up for itself. */
+export const INVITEE_SEEDED_SERIAL = actorId("a-1001");
 export const EAST = siteId("site-e4a1c9b3");
 export const WEST = siteId("site-b8d620fa");
 export const ROW = siteId("site-5c2f87ad");
@@ -98,6 +103,7 @@ export const CONFORMANCE_INVITEE: TwinFixture = {
       { organizationId: INVITEE_ORG, actorId: INVITEE_ACTOR, displayName: "Nia Fields" },
       { organizationId: INVITEE_ORG, actorId: INVITEE_UNCLAIMED, displayName: "Unclaimed Invitee" },
       { organizationId: INVITEE_ORG, actorId: INVITEE_SECOND_ADMIN, displayName: "Tess Admin" },
+      { organizationId: INVITEE_ORG, actorId: INVITEE_SEEDED_SERIAL, displayName: "Seeded Serial" },
     ],
     sites: [],
     teams: [],

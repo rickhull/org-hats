@@ -21,4 +21,5 @@ inventory. History stays in Git.
 | Topic | What it owns | Disposition |
 | --- | --- | --- |
 | [`activation_evidence.md`](activation_evidence.md) | Replacing host-asserted evidence in the activation lifecycle; shape options and the consumer re-review | Request receipt released in `v5.1.0` + `cloudflare-v0.25.0`; the federated accept keeps the A16 exception, deferred with a trigger in [`later.md`](later.md). Preferred replacement: combined exchange-and-activate; token fallback |
+| [`actor_mint.md`](actor_mint.md) | Authority-minted per-organization actor serials; the claim's result half, the bridge field, and the evidence gap in the skip loop | Accepted from Quartermaster 2026-12-11, additive on interface 5; in progress for a `v5.2.0` + `cloudflare-v0.26.0` pair. Mint-only removal queued in [`later.md`](later.md) |
 | [`snapshot_cache.md`](snapshot_cache.md) | Trigger-backed, model-scoped operation snapshot cache; design and performance evidence | Deferred until consumer scale or measured latency warrants it; queued in later |

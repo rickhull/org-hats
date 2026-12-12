@@ -305,8 +305,16 @@ export type OrganizationCommand =
   | { readonly kind: "disable-actor"; readonly organizationId: Unbranded<OrganizationId>; readonly actorId: Unbranded<ActorId> }
   | { readonly kind: "unlink-principal"; readonly organizationId: Unbranded<OrganizationId>; readonly actorId: Unbranded<ActorId> }
   | { readonly kind: "revoke-activation"; readonly organizationId: Unbranded<OrganizationId>; readonly actorId: Unbranded<ActorId> }
-  /** The id is caller-supplied, opaque, and scoped to this organization. */
-  | { readonly kind: "create-actor"; readonly organizationId: Unbranded<OrganizationId>; readonly actorId: Unbranded<ActorId>; readonly displayName?: string }
+  /** Omit `actorId` and the organization coordinator mints the next serial
+   * for that organization (`a-1001`, `a-1002`, …), returning it on the
+   * receipt. An explicit id is honoured exactly: opaque, scoped to this
+   * organization, and never reinterpreted.
+   *
+   * The explicit path is an **interface-5 bridge; removed at 6**. It exists
+   * so a consumer's deploy can follow the authority pin without a window in
+   * which actor creation is broken, and no new caller should adopt it —
+   * minting is the surface. */
+  | { readonly kind: "create-actor"; readonly organizationId: Unbranded<OrganizationId>; readonly actorId?: Unbranded<ActorId>; readonly displayName?: string }
   /** `null` clears the display name; the field is required so a retry cannot
    * change shape between absent and null. */
   | { readonly kind: "update-actor"; readonly organizationId: Unbranded<OrganizationId>; readonly actorId: Unbranded<ActorId>; readonly displayName: string | null }
@@ -368,6 +376,13 @@ export interface CommandReceipt {
   /** `false` means the idempotency key claimed an earlier result: the
    * command was a safe retry, not a second application. */
   readonly applied: boolean;
+  /** The actor a `create-actor` addressed — minted or explicit, on apply and
+   * on replay alike. This is the one generated fact a receipt carries, and it
+   * is why a claim records a result and not only a payload hash (A8): a
+   * caller that lost the response can recover the id instead of stranding an
+   * actor it cannot address, and a caller that minted can bind the new actor
+   * without a second read. Absent for every other command. */
+  readonly actorId?: Unbranded<ActorId>;
 }
 
 export type { Failed } from "../contract.ts";

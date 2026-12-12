@@ -74,6 +74,21 @@ export {
   TWINS,
 } from "./twins.ts";
 
+export {
+  // The minted-actor-id format, shared with the second runtime for the same
+  // reason `isFreshAuthorization` is: a host reads `a-1001` off a receipt and
+  // keeps it, so two implementations that disagreed about the next number, or
+  // about whether `a-01001` is a serial, would hand one organization two
+  // rosters. The adapter-local validators stay local; a format a caller
+  // stores does not.
+  ACTOR_SERIAL_FLOOR,
+  actorSerialId,
+  actorSerialOf,
+  advancedActorSerial,
+  derivedActorSerial,
+  mintActorSerial,
+} from "./serial.ts";
+
 export { createInMemoryAuthority } from "./engine.ts";
 export { assembleAccessClaims } from "./claims.ts";
 export type { AccessClaimsInput, AuthenticationFacts } from "./claims.ts";

@@ -42,6 +42,13 @@ export interface AuditEvent {
 export interface Claim {
   readonly payloadHash: string;
   readonly receiptApplied: boolean;
+  /** The actor a `create-actor` under this key addressed. A claim records a
+   * result, not only a hash, because a minted id is generated inside the act:
+   * replaying the hash alone would tell a caller its retry was safe without
+   * telling it which actor exists. Absent for every other command, and for a
+   * claim written before the mint shipped — an explicit id is recoverable
+   * from the payload, so the absence costs nothing. */
+  readonly actorId?: string;
 }
 
 export interface OrgState {
@@ -49,6 +56,11 @@ export interface OrgState {
   readonly longName?: string;
   readonly shortName?: string;
   actors: { organizationId: OrganizationId; actorId: ActorId; displayName?: string; disabled?: boolean }[];
+  /** The next actor serial this organization will mint. Coordinator state,
+   * never model state: a `Snapshot` does not carry it, so no decision and no
+   * verifier can see the mint. Monotonic — a number below it is retired,
+   * whether its actor was disabled or never created at all. */
+  nextActorSerial: number;
   /** Administrator standing, seeded at bootstrap and changed only by the
    * organization's own appoint/retire commands. */
   admins: ActorId[];
@@ -245,11 +257,25 @@ export const checkClaim = (
   if (existing.payloadHash !== payloadHash(command)) {
     return fail("invalid-command", "idempotency key reused with a different payload");
   }
-  return ok(command.idempotencyKey, false);
+  // The recorded result, then the payload: a claim written before the mint
+  // shipped has no stored id, and an explicit create's id is in the payload
+  // it replayed. Reading the payload second is what makes the upgrade total
+  // rather than leaving pre-upgrade keys replaying without an actor.
+  const recorded = existing.actorId
+    ?? (command.kind === "create-actor" ? command.actorId : undefined);
+  return ok(command.idempotencyKey, false, recorded);
 };
 
-export const commitClaim = (claims: Map<IdempotencyKey, Claim>, command: AuthorityCommand): void => {
-  claims.set(command.idempotencyKey, { payloadHash: payloadHash(command), receiptApplied: true });
+export const commitClaim = (
+  claims: Map<IdempotencyKey, Claim>,
+  command: AuthorityCommand,
+  actorId?: string,
+): void => {
+  claims.set(command.idempotencyKey, {
+    payloadHash: payloadHash(command),
+    receiptApplied: true,
+    ...(actorId !== undefined ? { actorId } : {}),
+  });
 };
 
 /** Revoke one organization's participation through the state machine.

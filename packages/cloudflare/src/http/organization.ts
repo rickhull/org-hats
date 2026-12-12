@@ -339,7 +339,9 @@ export const handleOrganizationRequest = async (
     if (request.method === "POST" && url.pathname === "/create-actor") {
       const body = await readBody(request);
       return json(host.createActor({
-        actorId: asString(body["actorId"], "actorId"),
+        // Absent means mint, so absence must survive the boundary: coercing
+        // it to a string here would send the mint an empty id to validate.
+        ...(body["actorId"] === undefined ? {} : { actorId: asString(body["actorId"], "actorId") }),
         ...(body["displayName"] === undefined ? {} : { displayName: asString(body["displayName"], "displayName") }),
         byActorId: asString(body["byActorId"], "byActorId"),
         idempotencyKey: asString(body["idempotencyKey"], "idempotencyKey"),

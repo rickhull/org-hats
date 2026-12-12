@@ -19,6 +19,7 @@ import { createOperationCoordinator } from "./operation.js";
 import { createOrganizationCoordinator } from "./organization.js";
 import { deliverPending } from "./outbox.js";
 import { fail, failed } from "./result.js";
+import { ACTOR_SERIAL_FLOOR, derivedActorSerial } from "./serial.js";
 import { principalKey, snapshotOf as snapshotFrom, } from "./state.js";
 const nextSigningKey = counter();
 export const createInMemoryAuthority = async (config = {}) => {
@@ -95,6 +96,9 @@ export const createInMemoryAuthority = async (config = {}) => {
                     ...(organization.longName !== undefined ? { longName: organization.longName } : {}),
                     ...(organization.shortName !== undefined ? { shortName: organization.shortName } : {}),
                     actors: [],
+                    // Seeded below, once every fixture's actors are in: a counter set
+                    // before the seed would mint onto a seeded serial.
+                    nextActorSerial: ACTOR_SERIAL_FLOOR,
                     admins: [],
                     invitations: new Map(),
                     audit: [{ at: clock.now(), by: "bootstrap", fact: `organization ${organization.organizationId} created` }],
@@ -109,6 +113,14 @@ export const createInMemoryAuthority = async (config = {}) => {
                 org.actors.push({ ...actor });
             }
         }
+    }
+    // Seeding is a path into the roster that never passes through
+    // `create-actor`, so it owes the counter the same guarantee the command
+    // keeps: a fixture declaring `a-1001` must not have its actor minted over.
+    // Derived after every fixture, because a later fixture can add actors to an
+    // organization an earlier one created.
+    for (const org of orgs.values()) {
+        org.nextActorSerial = derivedActorSerial(org.nextActorSerial, org.actors.map((actor) => actor.actorId));
     }
     for (const link of config.principalLinks ?? []) {
         const org = orgs.get(link.organizationId);

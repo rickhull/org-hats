@@ -103,7 +103,7 @@ describe("OrganizationAuthority", () => {
     expect(unknown.body.failure?.kind).toBe("unauthenticated");
 
     const status = await call<Record<string, unknown>>(stub, "GET", "/status");
-    expect(status.body.value?.["schemaVersion"]).toBe("8");
+    expect(status.body.value?.["schemaVersion"]).toBe("9");
     expect(status.body.value?.["organizationId"]).toBe("org/bootstrap");
     expect(status.body.value?.["actors"]).toBe(2);
     expect(status.body.value?.["hasSealedIdpConfig"]).toBe(true);
@@ -221,20 +221,21 @@ describe("OrganizationAuthority", () => {
     expect((await call(stub, "POST", "/bootstrap", organizationBootstrap("org/roster"))).body.ok).toBe(true);
     await invite(stub, "op-roster-watcher");
 
-    const created = await call<{ applied: boolean }>(stub, "POST", "/create-actor", {
+    const created = await call<{ applied: boolean; actorId?: string }>(stub, "POST", "/create-actor", {
       actorId: "actor-new",
       displayName: "New Person",
       byActorId: "actor-lead",
       idempotencyKey: "create-1",
     });
     expect(created.body.ok).toBe(true);
-    const replay = await call<{ applied: boolean }>(stub, "POST", "/create-actor", {
+    expect(created.body.value).toEqual({ applied: true, actorId: "actor-new" });
+    const replay = await call<{ applied: boolean; actorId?: string }>(stub, "POST", "/create-actor", {
       actorId: "actor-new",
       displayName: "New Person",
       byActorId: "actor-lead",
       idempotencyKey: "create-1",
     });
-    expect(replay.body.value).toEqual({ applied: false });
+    expect(replay.body.value).toEqual({ applied: false, actorId: "actor-new" });
     const duplicate = await call(stub, "POST", "/create-actor", {
       actorId: "actor-new",
       byActorId: "actor-lead",

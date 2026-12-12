@@ -8,6 +8,7 @@ export type { TwinFixture } from "./twins.js";
 export type { WorldDefinition, WorldFixture } from "./world.js";
 export { defineWorld } from "./world.js";
 export { AIRLIFT, DANA_OKAFOR, FESTIVAL, FESTIVAL_BOOTH_COUNT, HARBOR_LOGISTICS, PROFESSIONAL_OPERATION, TWINS, } from "./twins.js";
+export { ACTOR_SERIAL_FLOOR, actorSerialId, actorSerialOf, advancedActorSerial, derivedActorSerial, mintActorSerial, } from "./serial.js";
 export { createInMemoryAuthority } from "./engine.js";
 export { assembleAccessClaims } from "./claims.js";
 export type { AccessClaimsInput, AuthenticationFacts } from "./claims.js";

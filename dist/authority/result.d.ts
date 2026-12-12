@@ -5,4 +5,4 @@ export declare const fail: (kind: Failure["kind"], detail?: string) => {
     ok: false;
     failure: Failure;
 };
-export declare const ok: (idempotencyKey: string, applied: boolean) => CommandResult;
+export declare const ok: (idempotencyKey: string, applied: boolean, actorId?: string) => CommandResult;

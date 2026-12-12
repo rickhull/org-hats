@@ -26,6 +26,13 @@ _Avoid_: project, event, workspace
 actors; there is no platform-global person.
 _Avoid_: user, member, account, person (unless naming the real-world referent)
 
+**Serial** — A minted `actorId`, `a-<n>` from 1001 up, assigned by the
+organization coordinator when `create-actor` omits an id
+([roster](roster.md) § Actor ids). It is an address and nothing else: the
+number is not a count, a rank, or a join order, and nothing but the mint
+reads the format.
+_Avoid_: actor number, employee id, sequence
+
 **Principal** — The external subject an identity provider or adapter vouches
 for before it is resolved to an actor. Evidence names a principal; a
 principal link binds it to an actor.

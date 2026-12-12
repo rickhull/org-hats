@@ -135,10 +135,20 @@ a denial never poisons its key, and a reused key with a different payload is
 named misuse. Activation issuance is not a command and takes no key: retry
 rotates the secret because authority retains only its digest.
 
+A claim records a result as well as a payload hash. A command that generates
+a fact inside the act — `create-actor`'s minted id is the only one — must
+return that fact on the replay too, because a hash tells a caller its retry
+was safe without telling it which actor now exists. The generated value never
+enters the hash: hashing a result would make a retry of the same request look
+like a different payload and refuse the very retry the claim exists to serve.
+
 *Held by:* claim tables co-committed with every mutation in both runtimes;
-`OH-CMD-01`.
+the claim's recorded `actorId` returned by `checkClaim` and by the Cloudflare
+coordinator's `replay`, with the request's explicit id as the fallback for a
+claim written before the column existed; `OH-CMD-01`, `OH-ROSTER-09`.
 *If it breaks:* retries double-apply or lock an actor out of their own
-idempotency keys; safe retry stops being a property of the seam.
+idempotency keys; safe retry stops being a property of the seam, or a lost
+response strands a minted actor nobody can address.
 
 ### A9 — Administration is declared policy, never a hardcoded title
 

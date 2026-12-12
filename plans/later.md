@@ -49,3 +49,14 @@ discarded without implementation.
   the next authority-interface break and Quartermaster's re-review. Done when
   `isFreshAuthorization` no longer accepts the unproven kind and a command
   presenting it is refused, proven red before the change.
+
+- **Mint-only actor ids** — from [`actor_mint.md`](actor_mint.md). The
+  optional `actorId` on `create-actor` is an interface-5 bridge: it exists so
+  Quartermaster's tenant deploy can follow the authority pin without a window
+  in which actor creation is broken. Removing it takes the field, the host's
+  explicit-id path, and the duplicate-refusal vector with it, and batching
+  non-additive changes at a crossing is what crossings are for. Revisit at the
+  next authority-interface break; Quartermaster will ask for it there, and it
+  is not by itself a reason to cross. Done when `create-actor` requires an
+  absent `actorId`, the bridge comment is gone, and Quartermaster records
+  adoption.

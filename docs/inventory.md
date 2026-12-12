@@ -41,6 +41,10 @@ write the story, replace it.*
 | OH-ROSTER-06 | the roster read lists the organization's actors, claimed or not | [roster](roster.md) § The roster read |
 | OH-ROSTER-07 | the roster read is standing-gated, and the context states standing | [roster](roster.md) § The roster read |
 | OH-ROSTER-08 | a retired administrator's envelope reads standing live and is refused | [roster](roster.md) § The roster read |
+| OH-ROSTER-09 | an omitted actor id is minted as an organization serial the receipt carries | [roster](roster.md) § Actor ids |
+| OH-ROSTER-10 | an explicit serial advances the counter; a non-serial id does not | [roster](roster.md) § Actor ids |
+| OH-ROSTER-11 | a seeded serial is never minted over | [roster](roster.md) § Actor ids |
+| OH-ROSTER-12 | a retired number stays retired | [roster](roster.md) § Actor ids |
 | OH-TEAM-01 | an organization requests and the operation admits a team; grants can target it | [teams](teams.md) § Lifecycle |
 | OH-TEAM-02 | retirement revokes the team's grants and refresh, and keeps the envelope window | [teams](teams.md) § Retirement |
 | OH-TEAM-03 | the team authorization split holds | [teams](teams.md) § Commands |

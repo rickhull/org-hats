@@ -22,6 +22,14 @@ export { COMMAND_POLICY, commandPolicy } from "./commands.js";
 export { actionsOf, validatePolicyBundle } from "../policy.js";
 export { defineWorld } from "./world.js";
 export { AIRLIFT, DANA_OKAFOR, FESTIVAL, FESTIVAL_BOOTH_COUNT, HARBOR_LOGISTICS, PROFESSIONAL_OPERATION, TWINS, } from "./twins.js";
+export { 
+// The minted-actor-id format, shared with the second runtime for the same
+// reason `isFreshAuthorization` is: a host reads `a-1001` off a receipt and
+// keeps it, so two implementations that disagreed about the next number, or
+// about whether `a-01001` is a serial, would hand one organization two
+// rosters. The adapter-local validators stay local; a format a caller
+// stores does not.
+ACTOR_SERIAL_FLOOR, actorSerialId, actorSerialOf, advancedActorSerial, derivedActorSerial, mintActorSerial, } from "./serial.js";
 export { createInMemoryAuthority } from "./engine.js";
 export { assembleAccessClaims } from "./claims.js";
 export { 

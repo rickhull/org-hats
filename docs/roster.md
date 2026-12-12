@@ -14,7 +14,7 @@ binds evidence to it.
 
 | Command | Effect |
 | --- | --- |
-| `create-actor` | Adds an enabled, unlinked actor with the caller-supplied `actorId` and an optional `displayName`. |
+| `create-actor` | Adds an enabled, unlinked actor with an optional `displayName`. Omitting `actorId` mints the organization's next serial; an explicit id is honoured and is a bridge removed at interface 6. The receipt carries the id either way. |
 | `update-actor` | Sets the actor's `displayName`; `null` clears it. The field is required, and an empty or over-long name is refused. |
 | `appoint-administrator` | Adds the actor to the organization's administrator standing. The actor must exist and be enabled; it need not be claimed. |
 | `retire-administrator` | Removes the actor's standing, subject to the usable-successor rule below. Retiring a non-administrator is an idempotent no-op. |
@@ -26,21 +26,47 @@ claim, its fact, and its audit row together.
 
 ## Actor ids
 
-The host supplies `actorId`, an opaque string of at most 128 characters. Ids
-are organization-scoped: the same string may name actors in two
-organizations. A duplicate in one organization is `invalid-command`; an empty
-id is refused.
+Authority mints the id. Omit `actorId` on `create-actor` and the organization
+coordinator assigns its next serial — `a-1001`, `a-1002`, and so on, starting
+at 1001 with no leading zeros — and returns it on the receipt as
+`receipt.actorId`. Ids are organization-scoped, so two organizations may each
+have an `a-1001`, and `(organizationId, actorId)` remains the identity.
+
+The counter is monotonic per organization and a number below it is retired.
+Retirement does not depend on scanning the roster: a disabled actor keeps its
+id, and the counter never walks back over it, so no serial is ever reissued.
+An explicit `a-<n>` advances the counter to `max(counter, n + 1)`, which
+retires a hand-chosen serial the same way. An explicit id in any other shape
+touches no counter. Every seeding path — bootstrap, a fixture, a restored
+snapshot — sets the counter past every serial already present, so a mint
+cannot land on an actor that arrived without passing through this command.
+
+Nothing reads the format. No decision, projection, or envelope interprets a
+serial, and an explicit id is honoured whatever its shape; the format exists
+in one module (`src/authority/serial.ts`), and it exists only to mint.
+
+An explicit `actorId` is still accepted — an opaque string of at most 128
+characters, a duplicate in one organization is `invalid-command`, and an empty
+id is refused. **That path is an interface-5 bridge and is removed at
+interface 6.** It exists so a consumer's own deploy can follow the authority
+pin without a window in which actor creation is broken; no new caller should
+adopt it.
 
 An id is an address, not a secret, and not a place for personal data. A host
 must not encode an email address, a display name, or any other roster fact
 into it — the same rule that keeps evidence out of the roster applies to the
-identifiers a host chooses.
+identifiers a host chooses. The mint is the strongest form of that rule: a
+serial can carry nothing.
 
-Authority-minted ids were rejected for this surface: the command receipt
-carries no generated value and an idempotency claim replays only its payload
-hash, so a lost response would strand an actor the host could not address.
-Returning a generated fact would need result replay in the claim table, which
-is a separate contract change.
+Minting was rejected for this surface once, and the reason was sound rather
+than wrong. A command receipt carried no generated value and an idempotency
+claim replayed only its payload hash, so a lost response would have stranded
+an actor the host could not address — and the remedy named then was "result
+replay in the claim table, which is a separate contract change". That change
+has since been made: a claim now records the actor it addressed alongside the
+payload hash, and the receipt carries it on apply and on replay alike. What
+moved is the claim, not the judgment that a receipt carrying nothing cannot
+mint.
 
 ## Display names
 

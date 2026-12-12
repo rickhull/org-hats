@@ -20,7 +20,7 @@ export const fail = (kind: Failure["kind"], detail?: string): { ok: false; failu
   failure: { kind, ...(detail !== undefined ? { detail } : {}) },
 });
 
-export const ok = (idempotencyKey: string, applied: boolean): CommandResult => ({
+export const ok = (idempotencyKey: string, applied: boolean, actorId?: string): CommandResult => ({
   ok: true,
-  receipt: { idempotencyKey, applied },
+  receipt: { idempotencyKey, applied, ...(actorId !== undefined ? { actorId } : {}) },
 });

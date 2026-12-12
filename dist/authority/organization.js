@@ -14,6 +14,7 @@ import { isFreshAuthorization, sha256Hex } from "./internal.js";
 import { principalKey, revokeParticipation, checkClaim, commitClaim, } from "./state.js";
 import { fail, ok } from "./result.js";
 import { displayLabelFailure, identifierFailure } from "./validation.js";
+import { advancedActorSerial, mintActorSerial } from "./serial.js";
 export const createOrganizationCoordinator = (deps) => {
     const { orgs, ops, principalLinks, outbox, clock, signer, nextId, adminRoles, configureActions, activationLifetime, activationSecret, } = deps;
     const unusableActivation = () => ({
@@ -347,32 +348,46 @@ export const createOrganizationCoordinator = (deps) => {
         const org = rosterAuthority(input.authorization, input.organizationId, principal);
         if ("failure" in org)
             return { ok: false, failure: org.failure };
+        // The claim check precedes the mint, so a retry replays its recorded id
+        // instead of burning a second serial.
         const replay = checkClaim(org.claims, input);
         if (replay !== undefined)
             return replay;
-        const idFailure = identifierFailure(input.actorId, "actor id");
-        if (idFailure !== undefined)
-            return { ok: false, failure: idFailure };
         if (input.displayName !== undefined) {
             const nameFailure = displayLabelFailure(input.displayName, "display name");
             if (nameFailure !== undefined)
                 return { ok: false, failure: nameFailure };
         }
-        if (org.actors.some((actor) => actor.actorId === input.actorId)) {
-            return fail("invalid-command", "actor already exists");
+        const taken = (candidate) => org.actors.some((actor) => actor.actorId === candidate);
+        let assigned;
+        if (input.actorId === undefined) {
+            const minted = mintActorSerial(org.nextActorSerial, taken);
+            assigned = minted.actorId;
+            org.nextActorSerial = minted.nextSerial;
+        }
+        else {
+            const idFailure = identifierFailure(input.actorId, "actor id");
+            if (idFailure !== undefined)
+                return { ok: false, failure: idFailure };
+            if (taken(input.actorId))
+                return fail("invalid-command", "actor already exists");
+            assigned = input.actorId;
+            // An explicit serial retires its own number: the counter goes past it,
+            // so a later mint cannot land on an id a host chose by hand.
+            org.nextActorSerial = advancedActorSerial(org.nextActorSerial, assigned);
         }
         org.actors.push({
             organizationId: org.organizationId,
-            actorId: actorId(input.actorId),
+            actorId: actorId(assigned),
             ...(input.displayName !== undefined ? { displayName: input.displayName } : {}),
         });
-        commitClaim(org.claims, input);
+        commitClaim(org.claims, input, assigned);
         org.audit.push({
             at: clock.now(),
             by: `${org.organizationId}/${principal.actorId}`,
-            fact: `actor ${input.actorId} created`,
+            fact: `actor ${assigned} created`,
         });
-        return ok(input.idempotencyKey, true);
+        return ok(input.idempotencyKey, true, assigned);
     };
     const updateActor = (input, principal) => {
         if (input.kind !== "update-actor")

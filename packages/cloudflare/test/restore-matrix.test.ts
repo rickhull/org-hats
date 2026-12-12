@@ -272,25 +272,67 @@ describe("the restore matrix", () => {
 
     // schema 4 added credentials; schema 5 added the registration challenge
     // column; schema 6 added the assertion-challenge table; schema 8 added
-    // spent receipts. A snapshot taken between those steps must still
-    // restore: the supported set is every version this coordinator has
-    // shipped, not only the current one.
-    for (const version of ["4", "5", "6", "7"]) {
+    // spent receipts; schema 9 added the actor-serial counter and the claim's
+    // recorded id. A snapshot taken between those steps must still restore:
+    // the supported set is every version this coordinator has shipped, not
+    // only the current one.
+    for (const version of ["4", "5", "6", "7", "8"]) {
       const tables = { ...source.tables };
       delete tables["webauthn_assertion_challenges"];
       if (version === "4") delete tables["credentials"];
       if (version !== "8") delete tables["spent_receipts"];
+      // A pre-9 export is missing columns, not only tables: strip them from
+      // the rows so this restores what an older coordinator actually wrote.
+      tables["organization"] = (tables["organization"] ?? []).map(
+        ({ next_actor_serial: _counter, ...rest }) => rest,
+      );
+      tables["claims"] = (tables["claims"] ?? []).map(({ actor_id: _actorId, ...rest }) => rest);
       const target = `org-restore-shipped-${version}`;
       const restored = await restore("organization", target, { ...source, schemaVersion: version, tables });
       expect(restored.status, version).toBe(200);
       expect(restored.body.ok, version).toBe(true);
       const after = await exportCoordinator("organization", target);
-      expect(after.schemaVersion, version).toBe("8");
+      expect(after.schemaVersion, version).toBe("9");
       expect(after.tables["actors"]).toHaveLength(source.tables["actors"]?.length ?? 0);
       expect(after.tables["spent_receipts"], "a table the older schema lacked restores empty").toEqual(
         version === "8" ? (source.tables["spent_receipts"] ?? []) : [],
       );
+      // A column the older schema lacked restores null, and null means "not
+      // recorded" rather than zero: the counter derives from the actors
+      // present on its first read, so a pre-9 snapshot cannot mint onto a
+      // serial it restored.
+      expect(after.tables["organization"]?.[0]?.["next_actor_serial"], version).toBeNull();
     }
+  }, 60_000);
+
+  it("derives the actor counter when a restored snapshot carried none", async () => {
+    // Restore is the one seeding path conformance cannot reach, and it is the
+    // path most able to get this wrong: a pre-9 export has no counter, and a
+    // counter defaulting to the floor would mint straight onto the `a-1001`
+    // the same snapshot restored.
+    await createCloudflareConformanceWorld(env);
+    const source = await exportCoordinator("organization", "org-invitee");
+    const seeded = source.tables["actors"]?.map((actor) => String(actor["actor_id"])) ?? [];
+    expect(seeded, "the invitee fixture seeds a minted-shape id").toContain("a-1001");
+
+    const tables = { ...source.tables };
+    tables["organization"] = (tables["organization"] ?? []).map(
+      ({ next_actor_serial: _counter, ...rest }) => rest,
+    );
+    const target = "org-restore-no-counter";
+    const restored = await restore("organization", target, { ...source, schemaVersion: "8", tables });
+    expect(restored.body.ok).toBe(true);
+
+    const stub = env.ORGANIZATION.get(env.ORGANIZATION.idFromName(target));
+    const minted = await call<{ applied: boolean; actorId?: string }>(stub, "POST", "/create-actor", {
+      byActorId: "actor-inv-admin",
+      idempotencyKey: "restore-counter-mint",
+    });
+    expect(
+      minted.body.ok,
+      `the mint must not collide with a restored serial: ${JSON.stringify(minted.body.failure)}`,
+    ).toBe(true);
+    expect(minted.body.value?.actorId, "the mint starts past the restored serial").toBe("a-1002");
   }, 60_000);
 
   it("refuses a future schema version for both coordinators", async () => {
@@ -315,7 +357,7 @@ describe("the restore matrix", () => {
     const futureOrganization = await restore(
       "organization",
       "org-restore-matrix-future",
-      { ...organizationSnapshot, schemaVersion: "9" },
+      { ...organizationSnapshot, schemaVersion: "10" },
     );
     expect(futureOrganization.body.failure?.kind).toBe("invalid-command");
   }, 60_000);

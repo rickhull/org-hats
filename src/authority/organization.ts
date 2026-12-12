@@ -56,6 +56,7 @@ import {
 } from "./state.ts";
 import { fail, ok } from "./result.ts";
 import { displayLabelFailure, identifierFailure } from "./validation.ts";
+import { advancedActorSerial, mintActorSerial } from "./serial.ts";
 
 export interface OrganizationDeps {
   readonly orgs: Map<OrganizationId, OrgState>;
@@ -423,29 +424,42 @@ export const createOrganizationCoordinator = (deps: OrganizationDeps): Organizat
     if (input.kind !== "create-actor") return fail("invalid-command", "wrong coordinator");
     const org = rosterAuthority(input.authorization, input.organizationId, principal);
     if ("failure" in org) return { ok: false, failure: org.failure };
+    // The claim check precedes the mint, so a retry replays its recorded id
+    // instead of burning a second serial.
     const replay = checkClaim(org.claims, input);
     if (replay !== undefined) return replay;
-    const idFailure = identifierFailure(input.actorId, "actor id");
-    if (idFailure !== undefined) return { ok: false, failure: idFailure };
     if (input.displayName !== undefined) {
       const nameFailure = displayLabelFailure(input.displayName, "display name");
       if (nameFailure !== undefined) return { ok: false, failure: nameFailure };
     }
-    if (org.actors.some((actor) => actor.actorId === input.actorId)) {
-      return fail("invalid-command", "actor already exists");
+    const taken = (candidate: string): boolean =>
+      org.actors.some((actor) => actor.actorId === candidate);
+    let assigned: string;
+    if (input.actorId === undefined) {
+      const minted = mintActorSerial(org.nextActorSerial, taken);
+      assigned = minted.actorId;
+      org.nextActorSerial = minted.nextSerial;
+    } else {
+      const idFailure = identifierFailure(input.actorId, "actor id");
+      if (idFailure !== undefined) return { ok: false, failure: idFailure };
+      if (taken(input.actorId)) return fail("invalid-command", "actor already exists");
+      assigned = input.actorId;
+      // An explicit serial retires its own number: the counter goes past it,
+      // so a later mint cannot land on an id a host chose by hand.
+      org.nextActorSerial = advancedActorSerial(org.nextActorSerial, assigned);
     }
     org.actors.push({
       organizationId: org.organizationId,
-      actorId: actorId(input.actorId),
+      actorId: actorId(assigned),
       ...(input.displayName !== undefined ? { displayName: input.displayName } : {}),
     });
-    commitClaim(org.claims, input);
+    commitClaim(org.claims, input, assigned);
     org.audit.push({
       at: clock.now(),
       by: `${org.organizationId}/${principal.actorId}`,
-      fact: `actor ${input.actorId} created`,
+      fact: `actor ${assigned} created`,
     });
-    return ok(input.idempotencyKey, true);
+    return ok(input.idempotencyKey, true, assigned);
   };
 
   const updateActor = (input: AuthorityCommand, principal: Principal): CommandResult => {

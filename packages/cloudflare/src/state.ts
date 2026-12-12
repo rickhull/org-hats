@@ -95,14 +95,18 @@ export const restoreTables = (
 };
 
 export const organizationTables: readonly TableSpec[] = [
-  { name: "organization", columns: ["organization_id", "display_name", "short_name", "sealed_idp_config", "sealed_idp_config_updated_at", "created_at", "updated_at"], orderBy: "organization_id" },
+  { name: "organization", columns: ["organization_id", "display_name", "short_name", "sealed_idp_config", "sealed_idp_config_updated_at", "next_actor_serial", "created_at", "updated_at"], orderBy: "organization_id" },
   { name: "actors", columns: ["actor_id", "display_name", "disabled", "created_at", "updated_at"], orderBy: "actor_id" },
   { name: "principal_links", columns: ["provider", "subject", "actor_id", "created_at"], orderBy: "provider, subject" },
   { name: "activation_requests", columns: ["request_id", "actor_id", "secret_hash", "issued_at", "expires_at", "consumed_at", "revoked_at", "webauthn_challenge"], orderBy: "request_id" },
   { name: "org_admins", columns: ["actor_id", "created_at"], orderBy: "actor_id" },
   { name: "invitations", columns: ["invitation_id", "operation_id", "status", "created_at", "updated_at"], orderBy: "invitation_id" },
   { name: "audit", columns: ["seq", "at", "actor", "fact"], orderBy: "seq" },
-  { name: "claims", columns: ["idempotency_key", "payload", "created_at"], orderBy: "idempotency_key" },
+  // `actor_id` is the claim's recorded result, and it exports with the claim:
+  // a restore that dropped it would leave a replayed `create-actor` unable to
+  // name the actor it created. The operation's claims table has no such
+  // column — only the organization mints.
+  { name: "claims", columns: ["idempotency_key", "payload", "actor_id", "created_at"], orderBy: "idempotency_key" },
   { name: "outbox", columns: ["id", "kind", "target", "payload", "created_at", "delivered_at"], orderBy: "id" },
   { name: "credentials", columns: ["credential_id", "actor_id", "alg", "key_json", "sign_count", "backup_eligible", "backed_up", "created_at", "updated_at"], orderBy: "credential_id" },
   { name: "spent_receipts", columns: ["digest", "expires_at", "created_at"], orderBy: "digest" },

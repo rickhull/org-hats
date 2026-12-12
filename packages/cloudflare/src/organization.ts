@@ -1,6 +1,9 @@
 import { DurableObject } from "cloudflare:workers";
 import {
+  advancedActorSerial,
   canonicalJson,
+  derivedActorSerial,
+  mintActorSerial,
   type Failure,
   type FailureKind,
   type JsonValue,
@@ -39,6 +42,12 @@ const failure = (kind: FailureKind, detail?: string): { readonly ok: false; read
 });
 
 const value = <T>(result: T): { readonly ok: true; readonly value: T } => ({ ok: true, value: result });
+
+/** What an idempotent command returns: whether it applied, and — for
+ * `create-actor` alone — the actor it addressed. The id rides the same shape
+ * every handler returns so `replay` can carry a recorded result back without
+ * a second channel; it is absent for every command that generates nothing. */
+type Applied = { readonly applied: boolean; readonly actorId?: string };
 
 const payloadOf = (input: Record<string, unknown>): string =>
   canonicalJson(input as unknown as JsonValue);
@@ -102,7 +111,9 @@ export interface RecoveryInput {
 }
 
 export interface CreateActorInput {
-  readonly actorId: string;
+  /** Absent mints the organization's next serial; present is honoured
+   * exactly. The explicit path is an interface-5 bridge, removed at 6. */
+  readonly actorId?: string;
   readonly displayName?: string;
   readonly byActorId: string;
   readonly idempotencyKey: string;
@@ -184,22 +195,27 @@ export class OrganizationAuthority extends DurableObject<Env> {
     }
   }
 
-  private claim(key: string, payload: string, at: number): void {
+  private claim(key: string, payload: string, at: number, actorId?: string): void {
     this.ctx.storage.sql.exec(
-      "INSERT INTO claims (idempotency_key, payload, created_at) VALUES (?, ?, ?)",
+      "INSERT INTO claims (idempotency_key, payload, actor_id, created_at) VALUES (?, ?, ?, ?)",
       key,
       payload,
+      actorId ?? null,
       at,
     );
   }
 
-  private replay(key: string, payload: string): Result<{ applied: boolean }> | undefined {
-    const existing = this.one("SELECT payload FROM claims WHERE idempotency_key = ?", key);
+  private replay(key: string, payload: string): Result<Applied> | undefined {
+    const existing = this.one("SELECT payload, actor_id FROM claims WHERE idempotency_key = ?", key);
     if (existing === undefined) return undefined;
     if (String(existing["payload"]) !== payload) {
       return failure("invalid-command", "idempotency key reused with a different payload");
     }
-    return value({ applied: false });
+    // A recorded id travels back on the replay; its absence is a claim from
+    // before the mint shipped, and `createActor` recovers that id from the
+    // request instead. Every other command has no id to carry.
+    const recorded = existing["actor_id"];
+    return value(recorded === null ? { applied: false } : { applied: false, actorId: String(recorded) });
   }
 
   private isAdmin(actorId: string): boolean {
@@ -324,6 +340,18 @@ export class OrganizationAuthority extends DurableObject<Env> {
           at,
         );
       }
+      // Seeding is a path into the roster that never passes through
+      // `create-actor`, so it owes the counter what the command keeps: a
+      // seeded `a-1001` must not be minted over. Derived after the inserts,
+      // from the actors now present and the counter already stored, so a
+      // re-bootstrap that seeds a higher serial advances past it.
+      this.setActorSerial(
+        derivedActorSerial(
+          this.actorSerial(),
+          this.rows("SELECT actor_id FROM actors").map((actor) => String(actor["actor_id"])),
+        ),
+        at,
+      );
       for (const link of input.principalLinks) {
         this.ctx.storage.sql.exec(
           `INSERT OR IGNORE INTO principal_links (provider, subject, actor_id, created_at)
@@ -777,26 +805,48 @@ export class OrganizationAuthority extends DurableObject<Env> {
     });
   }
 
-  private createActor(input: CreateActorInput): Result<{ applied: boolean }> {
+  private createActor(input: CreateActorInput): Result<Applied> {
     const at = now();
+    // The minted id is a result, never an input, so it stays out of the hash:
+    // hashing it would make a retry of an id-absent create look like a
+    // different payload and refuse the very retry the claim exists to serve.
     const payload = payloadOf({
       kind: "create-actor",
-      actorId: input.actorId,
+      ...(input.actorId === undefined ? {} : { actorId: input.actorId }),
       ...(input.displayName === undefined ? {} : { displayName: input.displayName }),
       byActorId: input.byActorId,
     });
     return this.ctx.storage.transactionSync(() => {
+      // Before the mint, so a retry replays its recorded id rather than
+      // consuming a second serial.
       const replay = this.replay(input.idempotencyKey, payload);
-      if (replay !== undefined) return replay;
+      if (replay !== undefined) {
+        if (!replay.ok || replay.value.actorId !== undefined || input.actorId === undefined) return replay;
+        // A claim from before this schema version: the explicit id it
+        // replayed is in the request, so the upgrade strands nobody.
+        return value({ applied: replay.value.applied, actorId: input.actorId });
+      }
       if (!this.isAdmin(input.byActorId)) return failure("denied", "the caller does not administer this organization");
-      const idFailure = identifierFailure(input.actorId, "actor id");
-      if (idFailure !== undefined) return { ok: false, failure: idFailure };
       const nameFailure = displayLabelFailure(input.displayName);
       if (nameFailure !== undefined) return { ok: false, failure: nameFailure };
-      if (this.actor(input.actorId) !== undefined) return failure("invalid-command", "actor already exists");
+      let assigned: string;
+      if (input.actorId === undefined) {
+        const minted = mintActorSerial(this.actorSerial(), (candidate) => this.actor(candidate) !== undefined);
+        assigned = minted.actorId;
+        this.setActorSerial(minted.nextSerial, at);
+      } else {
+        const idFailure = identifierFailure(input.actorId, "actor id");
+        if (idFailure !== undefined) return { ok: false, failure: idFailure };
+        if (this.actor(input.actorId) !== undefined) return failure("invalid-command", "actor already exists");
+        assigned = input.actorId;
+        // An explicit serial retires its own number: the counter moves past
+        // it so a later mint cannot land on a hand-chosen id.
+        const advanced = advancedActorSerial(this.actorSerial(), assigned);
+        this.setActorSerial(advanced, at);
+      }
       this.ctx.storage.sql.exec(
         "INSERT INTO actors (actor_id, display_name, disabled, created_at, updated_at) VALUES (?, ?, 0, ?, ?)",
-        input.actorId,
+        assigned,
         input.displayName ?? null,
         at,
         at,
@@ -804,10 +854,39 @@ export class OrganizationAuthority extends DurableObject<Env> {
       // the operation projection decides with existence and disabled state, so
       // a new actor must reach it; no display name travels in the roster
       this.pushRoster(at);
-      this.audit(input.byActorId, `actor ${input.actorId} created`, at);
-      this.claim(input.idempotencyKey, payload, at);
-      return value({ applied: true });
+      this.audit(input.byActorId, `actor ${assigned} created`, at);
+      this.claim(input.idempotencyKey, payload, at, assigned);
+      return value({ applied: true, actorId: assigned });
     });
+  }
+
+  /** The counter this organization mints from.
+   *
+   * A stored counter is read and trusted; a null one belongs to an object
+   * that predates the mint, or to a restore from a snapshot that carried no
+   * counter, and is derived from the actors present. Deriving must not
+   * default to the floor: an organization seeded with `a-1001` would mint
+   * straight onto it.
+   *
+   * The scan happens only while the column is null, so it costs one read per
+   * organization ever — every write path persists, and the high-water rule is
+   * what keeps the steady state scan-free. */
+  private actorSerial(): number {
+    const stored = this.one("SELECT next_actor_serial FROM organization LIMIT 1")?.["next_actor_serial"];
+    const persisted = stored === null || stored === undefined ? undefined : Number(stored);
+    if (persisted !== undefined && Number.isSafeInteger(persisted)) return persisted;
+    return derivedActorSerial(
+      undefined,
+      this.rows("SELECT actor_id FROM actors").map((actor) => String(actor["actor_id"])),
+    );
+  }
+
+  private setActorSerial(serial: number, at: number): void {
+    this.ctx.storage.sql.exec(
+      "UPDATE organization SET next_actor_serial = ?, updated_at = ?",
+      serial,
+      at,
+    );
   }
 
   private updateActor(input: UpdateActorInput): Result<{ applied: boolean }> {

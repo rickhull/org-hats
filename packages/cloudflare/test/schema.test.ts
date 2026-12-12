@@ -37,6 +37,7 @@ describe("the schema migration chain", () => {
       ["6", "webauthn-assertion-challenges"],
       ["7", "webauthn-assertion-challenge-moves-to-operation"],
       ["8", "spent-receipts"],
+      ["9", "actor-serial-mint"],
     ]);
     expect(operationMigrations.map(({ version, name }) => [version, name])).toEqual([
       ["3", "refresh-authentication-facts"],

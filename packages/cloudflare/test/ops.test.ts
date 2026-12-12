@@ -491,7 +491,7 @@ describe("typed ops routes", () => {
       schemaVersion: string;
       tables: Record<string, unknown[]>;
     };
-    expect(after.schemaVersion).toBe("8");
+    expect(after.schemaVersion).toBe("9");
     expect(after.tables["actors"]).toHaveLength(2);
     expect(after.tables["activation_requests"]).toEqual([]);
   });

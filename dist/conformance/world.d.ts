@@ -13,6 +13,11 @@ export declare const INVITEE_ORG: OrganizationId;
 export declare const INVITEE_ACTOR: ActorId;
 export declare const INVITEE_UNCLAIMED: ActorId;
 export declare const INVITEE_SECOND_ADMIN: ActorId;
+/** A minted-shape id that entered by seeding rather than by `create-actor`:
+ * the fixture declares it, so no command advanced a counter past it. The
+ * mint must still not land on it, which is what makes this a fixture fact
+ * and not something a case can set up for itself. */
+export declare const INVITEE_SEEDED_SERIAL: ActorId;
 export declare const EAST: import("../contract.js").SiteId;
 export declare const WEST: import("../contract.js").SiteId;
 export declare const ROW: import("../contract.js").SiteId;

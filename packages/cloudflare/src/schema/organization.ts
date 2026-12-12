@@ -2,7 +2,7 @@
 
 import { ensureColumn, initializeSchema, type SchemaMigration } from "./sql";
 
-export const ORGANIZATION_SCHEMA_VERSION = "8";
+export const ORGANIZATION_SCHEMA_VERSION = "9";
 
 const SPENT_RECEIPTS = `CREATE TABLE IF NOT EXISTS spent_receipts (
   digest TEXT PRIMARY KEY,
@@ -28,6 +28,7 @@ const TABLES: readonly string[] = [
     short_name TEXT,
     sealed_idp_config TEXT,
     sealed_idp_config_updated_at INTEGER,
+    next_actor_serial INTEGER,
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL
   )`,
@@ -62,6 +63,7 @@ const TABLES: readonly string[] = [
   `CREATE TABLE IF NOT EXISTS claims (
     idempotency_key TEXT PRIMARY KEY,
     payload TEXT NOT NULL,
+    actor_id TEXT,
     created_at INTEGER NOT NULL
   )`,
   `CREATE TABLE IF NOT EXISTS outbox (
@@ -147,6 +149,20 @@ export const organizationMigrations: readonly SchemaMigration[] = [
     // engine's spent set is coordinator-scoped: the digest is stored and
     // never the receipt, the same rule refresh handles follow
     apply: (sql) => sql.exec(SPENT_RECEIPTS),
+  },
+  {
+    version: "9",
+    name: "actor-serial-mint",
+    // Both columns are nullable, and both read as "not recorded" rather than
+    // as a value: an upgraded organization derives its counter from the
+    // actors already present, and a claim written before the mint replays its
+    // explicit id out of the stored payload. Nothing backfills, because
+    // nothing can be wrong — a pre-upgrade create carried an explicit id by
+    // construction.
+    apply: (sql) => {
+      ensureColumn(sql, "organization", "next_actor_serial", "INTEGER");
+      ensureColumn(sql, "claims", "actor_id", "TEXT");
+    },
   },
 ];
 

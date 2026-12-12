@@ -14,7 +14,7 @@ export const fail = (kind, detail) => ({
     ok: false,
     failure: { kind, ...(detail !== undefined ? { detail } : {}) },
 });
-export const ok = (idempotencyKey, applied) => ({
+export const ok = (idempotencyKey, applied, actorId) => ({
     ok: true,
-    receipt: { idempotencyKey, applied },
+    receipt: { idempotencyKey, applied, ...(actorId !== undefined ? { actorId } : {}) },
 });

@@ -904,9 +904,15 @@ export const createCloudflareRuntime = (options: CloudflareRuntimeOptions): Auth
     const operationId = "operationId" in input ? input.operationId : undefined;
     const key = input.idempotencyKey;
     const route = async (stub: DurableObjectStub, path: string, body: Record<string, unknown>): Promise<CommandResult> => {
-      const result = await call<{ applied: boolean }>(stub, "POST", path, { ...body, idempotencyKey: key });
+      const result = await call<{ applied: boolean; actorId?: string }>(stub, "POST", path, { ...body, idempotencyKey: key });
       if (!result.ok || result.value === undefined) return { ok: false, failure: result.failure ?? { kind: "unavailable" } };
-      return { ok: true, receipt: { idempotencyKey: key, applied: result.value.applied } };
+      // `create-actor` is the one command that returns a generated fact; the
+      // rest carry no id and must not grow a present-but-undefined field.
+      const actorId = result.value.actorId;
+      return {
+        ok: true,
+        receipt: { idempotencyKey: key, applied: result.value.applied, ...(actorId === undefined ? {} : { actorId }) },
+      };
     };
     const deny = (failure: Failure): CommandResult => ({ ok: false, failure });
 
@@ -1119,7 +1125,10 @@ export const createCloudflareRuntime = (options: CloudflareRuntimeOptions): Auth
             : input.kind === "appoint-administrator" ? "/appoint-administrator"
               : "/retire-administrator";
         result = await route(organization(input.organizationId), path, {
-          actorId: input.actorId,
+          // Omitted on a minting `create-actor`, and omitted rather than
+          // null: the coordinator's payload hash keys on the field's
+          // presence, so a null would not replay against the minted create.
+          ...(input.actorId === undefined ? {} : { actorId: input.actorId }),
           ...(input.kind === "create-actor" && input.displayName !== undefined ? { displayName: input.displayName } : {}),
           ...(input.kind === "update-actor" ? { displayName: input.displayName } : {}),
           byActorId: authorized.actorId,

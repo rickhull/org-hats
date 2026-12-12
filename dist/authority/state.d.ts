@@ -10,6 +10,13 @@ export interface AuditEvent {
 export interface Claim {
     readonly payloadHash: string;
     readonly receiptApplied: boolean;
+    /** The actor a `create-actor` under this key addressed. A claim records a
+     * result, not only a hash, because a minted id is generated inside the act:
+     * replaying the hash alone would tell a caller its retry was safe without
+     * telling it which actor exists. Absent for every other command, and for a
+     * claim written before the mint shipped — an explicit id is recoverable
+     * from the payload, so the absence costs nothing. */
+    readonly actorId?: string;
 }
 export interface OrgState {
     readonly organizationId: OrganizationId;
@@ -21,6 +28,11 @@ export interface OrgState {
         displayName?: string;
         disabled?: boolean;
     }[];
+    /** The next actor serial this organization will mint. Coordinator state,
+     * never model state: a `Snapshot` does not carry it, so no decision and no
+     * verifier can see the mint. Monotonic — a number below it is retired,
+     * whether its actor was disabled or never created at all. */
+    nextActorSerial: number;
     /** Administrator standing, seeded at bootstrap and changed only by the
      * organization's own appoint/retire commands. */
     admins: ActorId[];
@@ -162,7 +174,7 @@ export declare const payloadHash: (command: AuthorityCommand) => string;
  * is a misuse, not a retry. Checking is pure — the claim is committed with
  * the mutation it guards, so a denied command never poisons its key. */
 export declare const checkClaim: (claims: Map<IdempotencyKey, Claim>, command: AuthorityCommand) => CommandResult | undefined;
-export declare const commitClaim: (claims: Map<IdempotencyKey, Claim>, command: AuthorityCommand) => void;
+export declare const commitClaim: (claims: Map<IdempotencyKey, Claim>, command: AuthorityCommand, actorId?: string) => void;
 /** Revoke one organization's participation through the state machine.
  *
  * Revoking twice is a safe retry rather than a failure: the state the caller

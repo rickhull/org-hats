@@ -74,10 +74,20 @@ export const checkClaim = (claims, command) => {
     if (existing.payloadHash !== payloadHash(command)) {
         return fail("invalid-command", "idempotency key reused with a different payload");
     }
-    return ok(command.idempotencyKey, false);
+    // The recorded result, then the payload: a claim written before the mint
+    // shipped has no stored id, and an explicit create's id is in the payload
+    // it replayed. Reading the payload second is what makes the upgrade total
+    // rather than leaving pre-upgrade keys replaying without an actor.
+    const recorded = existing.actorId
+        ?? (command.kind === "create-actor" ? command.actorId : undefined);
+    return ok(command.idempotencyKey, false, recorded);
 };
-export const commitClaim = (claims, command) => {
-    claims.set(command.idempotencyKey, { payloadHash: payloadHash(command), receiptApplied: true });
+export const commitClaim = (claims, command, actorId) => {
+    claims.set(command.idempotencyKey, {
+        payloadHash: payloadHash(command),
+        receiptApplied: true,
+        ...(actorId !== undefined ? { actorId } : {}),
+    });
 };
 /** Revoke one organization's participation through the state machine.
  *

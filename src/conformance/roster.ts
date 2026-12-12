@@ -16,8 +16,10 @@ export const ROSTER_CASES: readonly ConformanceCase[] = [
     };
     const created = await command(world, body, freshAuth(admin, HOME_OP), "roster-01-create");
     assert(created.ok && created.receipt.applied, "the first creation applies");
+    equal(created.receipt.actorId, "actor-conformance-created", "the receipt names the explicit id too");
     const replay = await command(world, body, freshAuth(admin, HOME_OP), "roster-01-create");
     assert(replay.ok && !replay.receipt.applied, "a retry replays its claim");
+    equal(replay.receipt.actorId, "actor-conformance-created", "the replay names the same actor");
 
     const duplicate = await command(
       world,
@@ -228,5 +230,131 @@ export const ROSTER_CASES: readonly ConformanceCase[] = [
       envelope: danaIssued.envelope,
     });
     expectFailure(refused, "denied", "the retired administrator cannot read the roster");
+  }),
+
+  runtimeCase("OH-ROSTER-09", "an omitted actor id is minted as an organization serial the receipt carries", async (world) => {
+    const dana = CONFORMANCE_PRINCIPALS.dana;
+    const mint = { kind: "create-actor" as const, organizationId: HARBOR_LOGISTICS, displayName: "Minted One" };
+    const first = await command(world, mint, freshAuth(dana, MERIDIAN), "roster-09-first");
+    assert(first.ok && first.receipt.applied, "the first mint applies");
+    equal(first.receipt.actorId, "a-1001", "the floor is 1001, with no leading zeros");
+
+    const second = await command(
+      world,
+      { kind: "create-actor", organizationId: HARBOR_LOGISTICS, displayName: "Minted Two" },
+      freshAuth(dana, MERIDIAN),
+      "roster-09-second",
+    );
+    assert(second.ok && second.receipt.applied, "the second mint applies");
+    equal(second.receipt.actorId, "a-1002", "the counter increments");
+
+    // The id is a result, not an input, so it is not in the payload hash: the
+    // same key with the same (id-absent) payload replays the minted id rather
+    // than burning a second serial.
+    const replay = await command(world, mint, freshAuth(dana, MERIDIAN), "roster-09-first");
+    assert(replay.ok && !replay.receipt.applied, "the retry replays its claim");
+    equal(replay.receipt.actorId, "a-1001", "the replay returns the id the first call minted");
+
+    const third = await command(
+      world,
+      { kind: "create-actor", organizationId: HARBOR_LOGISTICS, displayName: "Minted Three" },
+      freshAuth(dana, MERIDIAN),
+      "roster-09-third",
+    );
+    assert(third.ok, "a mint after a replay applies");
+    equal(third.receipt.actorId, "a-1003", "the replay consumed no serial");
+
+    const issued = await issue(world, dana, MERIDIAN);
+    const read = await world.runtime.roster({ interfaceVersion: AUTHORITY_INTERFACE_VERSION, envelope: issued.envelope });
+    if (isFailed(read)) throw new Error(`the administrator reads: ${read.failure.kind}`);
+    deepEqual(
+      read.actors.filter((entry) => entry.actorId.startsWith("a-")).map((entry) => [entry.actorId, entry.displayName]),
+      [["a-1001", "Minted One"], ["a-1002", "Minted Two"], ["a-1003", "Minted Three"]],
+      "every minted actor is an ordinary roster entry",
+    );
+  }),
+
+  runtimeCase("OH-ROSTER-10", "an explicit serial advances the counter; a non-serial id does not", async (world) => {
+    const dana = CONFORMANCE_PRINCIPALS.dana;
+    const explicit = await command(
+      world,
+      { kind: "create-actor", organizationId: HARBOR_LOGISTICS, actorId: "a-1005" },
+      freshAuth(dana, MERIDIAN),
+      "roster-10-explicit",
+    );
+    assert(explicit.ok && explicit.receipt.applied, "an explicit serial is honoured exactly");
+    equal(explicit.receipt.actorId, "a-1005", "the receipt echoes the explicit id");
+
+    const afterSerial = await command(
+      world,
+      { kind: "create-actor", organizationId: HARBOR_LOGISTICS },
+      freshAuth(dana, MERIDIAN),
+      "roster-10-after-serial",
+    );
+    assert(afterSerial.ok, "the mint after an explicit serial applies");
+    equal(afterSerial.receipt.actorId, "a-1006", "the explicit serial advanced the counter past itself");
+
+    const plain = await command(
+      world,
+      { kind: "create-actor", organizationId: HARBOR_LOGISTICS, actorId: "actor-not-a-serial" },
+      freshAuth(dana, MERIDIAN),
+      "roster-10-plain",
+    );
+    assert(plain.ok, "a non-serial explicit id applies");
+
+    const afterPlain = await command(
+      world,
+      { kind: "create-actor", organizationId: HARBOR_LOGISTICS },
+      freshAuth(dana, MERIDIAN),
+      "roster-10-after-plain",
+    );
+    assert(afterPlain.ok, "the mint after a non-serial id applies");
+    equal(afterPlain.receipt.actorId, "a-1007", "a non-serial id touched no counter");
+  }),
+
+  runtimeCase("OH-ROSTER-11", "a seeded serial is never minted over", async (world) => {
+    // The invitee organization carries `a-1001` from its fixture, so no
+    // command advanced a counter past it. Seeding derives the counter, which
+    // is what keeps the mint off an occupied id.
+    const admin = CONFORMANCE_PRINCIPALS.inviteeAdmin;
+    const minted = await command(
+      world,
+      { kind: "create-actor", organizationId: INVITEE_ORG, displayName: "After The Seed" },
+      freshAuth(admin, HOME_OP),
+      "roster-11-mint",
+    );
+    assert(minted.ok && minted.receipt.applied, "the mint applies");
+    equal(minted.receipt.actorId, "a-1002", "the mint starts past the seeded serial, not on it");
+  }),
+
+  runtimeCase("OH-ROSTER-12", "a retired number stays retired", async (world) => {
+    const dana = CONFORMANCE_PRINCIPALS.dana;
+    const minted = await command(
+      world,
+      { kind: "create-actor", organizationId: HARBOR_LOGISTICS },
+      freshAuth(dana, MERIDIAN),
+      "roster-12-mint",
+    );
+    assert(minted.ok, "the first mint applies");
+    equal(minted.receipt.actorId, "a-1001", "the first serial");
+
+    const disabled = await command(
+      world,
+      { kind: "disable-actor", organizationId: HARBOR_LOGISTICS, actorId: "a-1001" },
+      freshAuth(dana, MERIDIAN),
+      "roster-12-disable",
+    );
+    assert(disabled.ok, "the minted actor is disabled");
+
+    // Monotonicity is what retires the number, not a scan of the roster: a
+    // disabled actor keeps its id, and the counter never walks back over it.
+    const next = await command(
+      world,
+      { kind: "create-actor", organizationId: HARBOR_LOGISTICS },
+      freshAuth(dana, MERIDIAN),
+      "roster-12-next",
+    );
+    assert(next.ok, "the next mint applies");
+    equal(next.receipt.actorId, "a-1002", "the offboarded actor's number is not reissued");
   }),
 ];
